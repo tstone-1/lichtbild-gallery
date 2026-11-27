@@ -102,9 +102,21 @@ CHUNK=8192
 #   - `lichtbild-gallery.php` is last. It changes LICHTBILD_VERSION, the `?ver=` on every asset,
 #     so cache keys move only after every changed asset and class has been digest-verified.
 #
-# The current set (26.11.0): only the two version-bearing files changed. The readme goes first and
-# the bootstrap last, so cache keys move after everything else has been digest-verified.
+# The current set (26.11.1): every new method is private and nothing was removed, so the only
+# cross-file edge is data. The migration screen reads the plan's new `menu_items` key without
+# `isset()`, so the migration class lands before its screen. The catalogue goes first, ahead of
+# the strings it translates, the stylesheet before the bootstrap, and the bootstrap last.
 UPLOAD_ORDER=(
+	"languages/lichtbild-gallery-de_DE.mo"
+	"assets/css/lichtbild.css"
+	"includes/class-lichtbild-config.php"
+	"includes/class-lichtbild-ajax.php"
+	"includes/class-lichtbild-renderer.php"
+	"includes/class-lichtbild-settings.php"
+	"includes/class-lichtbild-migration.php"
+	"includes/class-lichtbild-migration-screen.php"
+	"includes/class-lichtbild-editor.php"
+	"includes/class-lichtbild-album-editor.php"
 	"readme.txt"
 	"lichtbild-gallery.php"
 )

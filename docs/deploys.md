@@ -19,6 +19,8 @@ that file, which is the same argument that moved the records themselves: knowing
 directions — a hook naming a record that is gone fails, and so does a record with no hook. An
 index that is not checked is a list of claims.
 
+- *The 26.11.1 deploy, the first whose markup changed on purpose* — twelve FTPS files, 98 pages
+  changed by `capture` and 0 by `fingerprint` as predicted, and SVN r3829533 matching all 41.
 - *The 26.11.0 deploy, which only raises the PHP floor* — two FTPS files, 160 of 160 URLs unchanged
   as predicted with `ver=26.11.0` live, and SVN r3777857 matching all 41.
 - *The 26.10.0 deploy, the first through the hardened push and the PCRE hook* — thirteen FTPS files,
@@ -163,6 +165,39 @@ index that is not checked is a list of claims.
   not the fallback.
 
 ## The records, newest first
+
+### The 26.11.1 deploy, the first whose markup changed on purpose
+
+Published 2026-11-27 from Git commit `337de97`, first to the site over FTPS, then to wordpress.org
+as **SVN r3829533**. The release fixes a codebase review's findings of the same day, menu links
+lost at migration first among them, and moves `Tested up to` to 7.2.
+
+**The live audit selected twelve files.** Every new method is private and none was removed, so
+`plan` had nothing to sequence. The one edge was data: the migration screen reads the plan's new
+`menu_items` key without `isset()`, so the migration class went before its screen. The catalogue
+went first and the bootstrap last. All twelve landed without a retry and were digest-verified on
+landing and again after the set: **0 mismatches**. The full audit then reported **40 matching
+files, 0 changed, 0 unreadable**, and only the two deliberately absent files.
+
+**This is the first release meant to change rendered bytes on every gallery page**, because column
+and justified grids now carry a different `sizes` attribute. So both instruments ran, with the
+prediction written first: `fingerprint` unchanged everywhere, `capture` changed on gallery pages
+only. Both held. `fingerprint` found **0 of 160 changed**. `capture` found **98 changed, 0 status
+differences**. 100 of the 160 pages carry tiles, and the two tile pages that kept identical bytes
+are the two album pages, whose covers this release does not touch. A gallery page served
+`sizes="(max-width: 600px) 100vw, 450px"` and `lichtbild.css?ver=26.11.1` afterwards.
+
+Before the push, the committed archive's **41 files** passed all 41 fresh-install checks on
+WordPress 7.2-RC3, the four new admin checks included, and Plugin Check reported no errors. Its
+first run reported six warnings on the new menu SQL, whose placeholders sit in a shared clause the
+sniff cannot read; they were suppressed on the reported lines and the commit amended before it
+was pushed. The render suite passed 283 checks on PHP 8.2 through 8.5, and 253 of 253 main and 14 of
+14 feature mutations were killed. CI run `45997111616` at the release commit **failed one job**:
+the layout test now launches Chromium with its sandbox, and the runner's AppArmor blocks the user
+namespaces it needs. `6722997` allows them on the runner, and run `45997414352` completed all five
+jobs. Exporting `tags/26.11.1` and downloading the public ZIP both reproduced the archive's 41
+files, the plugin API reported 26.11.1, tested 7.2, PHP 8.2, and `channels` found 0 differing
+files, the German catalogue remaining the documented exception.
 
 ### The 26.11.0 deploy, which only raises the PHP floor
 
