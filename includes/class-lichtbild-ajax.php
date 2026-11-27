@@ -153,12 +153,8 @@ class Lichtbild_Ajax {
 				}
 			}
 
-			$tags = $item->tags();
-
-			if ( ! empty( $tags ) ) {
-				$entry['tags'] = wp_list_pluck( $tags, 'slug' );
-			}
-
+			// No tag list: the filter reads the tags off `data-lichtbild-tags` on the rendered
+			// figure, never from this response, so a terms walk per image here bought nothing.
 			$items[] = $entry;
 		}
 

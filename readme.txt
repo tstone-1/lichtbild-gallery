@@ -2,9 +2,9 @@
 Contributors: tstone1
 Tags: gallery, photo gallery, image gallery, lightbox, photography
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 26.11.0
+Stable tag: 26.11.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -139,6 +139,14 @@ than only in one gallery.
 
 == Changelog ==
 
+= 26.11.1 =
+* Migration and rollback keep classic menu links to galleries, albums and image tags working.
+* An interrupted first migration is reported as unfinished and can be rolled back.
+* Saving an album keeps galleries the person saving cannot edit.
+* Sites that never had Envira Gallery no longer see Envira settings or a rollback button.
+* Column galleries load sharper thumbnails, and links in lightbox captions can be clicked.
+* Tested up to WordPress 7.2.
+
 = 26.11.0 =
 * Requires PHP 8.2 or later. PHP 8.1 reached end of life on 2025-12-31 and no longer receives security fixes.
 
@@ -235,6 +243,9 @@ than only in one gallery.
 * Galleries and albums are centred in the content column again.
 
 == Upgrade Notice ==
+
+= 26.11.1 =
+Fixes classic menu links to galleries disappearing after a migration, keeps album members on multi-author sites, and is tested up to WordPress 7.2.
 
 = 26.11.0 =
 Requires PHP 8.2 or later. PHP 8.1 no longer receives security fixes, including those for the critical PHP flaws patched in October 2026.

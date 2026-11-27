@@ -19,7 +19,12 @@
 #                                               # BEFORE it is published
 #     bash tools/devenv.sh fresh <cmd>    # start | stop | status | wp, against that site
 #
-# WHY THIS EXISTS, given there is already a 90-check suite that needs none of it: the stubs
+#     # Testing against a WordPress release candidate: `fresh` installs the latest STABLE, so
+#     # move core afterwards, then start and test as usual (done for 7.2-RC3, 2026-11-27):
+#     bash tools/devenv.sh fresh wp core update --version=7.2-RC3 --force
+#     bash tools/devenv.sh fresh wp core update-db
+#
+# WHY THIS EXISTS, given there is already a stub suite that needs none of it: the stubs
 # model WordPress, and five things are structurally beyond them — real `$wpdb` against the
 # production engine, real rewrite-rule generation, real object and term caches, the real
 # Envira plugin to coexist with, and the admin screen actually rendering. Every one of those
@@ -650,5 +655,7 @@ case "${1:-}" in
 	snapshot) cmd_snapshot ;;
 	status)   cmd_status ;;
 	wp)       shift; wp_cli "$@" ;;
-	*)        sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
+	# The usage block is the header up to the blank comment line before WHY THIS EXISTS, read
+	# by that marker rather than by line numbers, so a line added to it is never cut off.
+	*)        sed -n '2,/^# WHY THIS EXISTS/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

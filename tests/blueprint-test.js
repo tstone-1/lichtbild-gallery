@@ -14,9 +14,11 @@ const galleryType = ( postTypes.match( /const GALLERY\s*=\s*'([^']+)'/ ) || [] )
 const pluginName = ( plugin.match( /^\s*\*\s*Plugin Name:\s*(.+?)\s*$/m ) || [] )[ 1 ];
 const requiredPhp = ( readme.match( /^Requires PHP:\s*(\S+)\s*$/m ) || [] )[ 1 ];
 let failed = 0;
+let ran = 0;
 
 function check( label, condition ) {
 	console.log( `${ condition ? '[OK]  ' : '[FAIL]' } ${ label }` );
+	ran += 1;
 	failed += condition ? 0 : 1;
 }
 
@@ -35,5 +37,5 @@ check( 'the preview title matches the plugin header', pluginName === blueprint.m
 check( 'the preview PHP meets the plugin floor', previewPhp[ 0 ] > floorPhp[ 0 ] || ( previewPhp[ 0 ] === floorPhp[ 0 ] && previewPhp[ 1 ] >= floorPhp[ 1 ] ) );
 check( 'the readme points to the blueprint', readme.includes( relative ) );
 
-console.log( `checks: 7, failing: ${ failed }` );
+console.log( `checks: ${ ran }, failing: ${ failed }` );
 process.exit( failed ? 1 : 0 );

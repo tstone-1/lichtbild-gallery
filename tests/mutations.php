@@ -2,7 +2,7 @@
 /**
  * Breaks the code on purpose, one edit at a time, and reports which check noticed.
  *
- * Usage: php tests/mutations.php [--names] [id ...]
+ * Usage: php tests/mutations.php [--names] [--fixture=<path>] [id ...]
  *
  * `--names` prints the full set of checks each mutation turned red rather than `(+N more)`,
  * which is what makes a coverage inventory possible without patching this file by hand.
@@ -36,7 +36,6 @@
 
 $root = dirname( __DIR__ ) . '/';
 
-$editor     = 'includes/class-lichtbild-editor.php';
 $config     = 'includes/class-lichtbild-config.php';
 $item       = 'includes/class-lichtbild-item.php';
 $repository = 'includes/class-lichtbild-repository.php';
@@ -248,8 +247,8 @@ $mutations = array(
 	array(
 		'id'      => 'E8',
 		'file'    => $editor,
-		'find'    => "if ( \$record['id'] > 0 && ( \$readable || ! \$type ) && isset( \$row['tags'] ) && is_string( \$row['tags'] ) ) {",
-		'replace' => "if ( \$record['id'] > 0 && ( \$readable || ! \$type ) && is_string( \$row['tags'] ) ) {",
+		'find'    => "if ( \$readable && isset( \$row['tags'] ) && is_string( \$row['tags'] ) ) {",
+		'replace' => "if ( \$readable && is_string( \$row['tags'] ) ) {",
 		'expect'  => 'a row with no tag field leaves tags alone',
 		'why'     => 'the presence guard prevents a warning on a row with no tag field; the type guard is tested separately',
 	),
@@ -834,8 +833,8 @@ $mutations = array(
 	array(
 		'id'      => 'N1',
 		'file'    => $editor,
-		'find'    => "if ( \$record['id'] > 0 && ( \$readable || ! \$type ) && isset( \$row['tags'] ) && is_string( \$row['tags'] ) ) {",
-		'replace' => "if ( \$record['id'] > 0 && ( \$readable || ! \$type ) && isset( \$row['tags'] ) ) { \$row['tags'] = (string) \$row['tags'];",
+		'find'    => "if ( \$readable && isset( \$row['tags'] ) && is_string( \$row['tags'] ) ) {",
+		'replace' => "if ( \$readable && isset( \$row['tags'] ) ) { \$row['tags'] = (string) \$row['tags'];",
 		'expect'  => 'a non-string field is ignored rather than cast',
 		'why'     => 'an array tag field casts to a term named "Array", written to every gallery holding the image',
 	),
@@ -1578,8 +1577,8 @@ $mutations = array(
 	array(
 		'id'      => 'B72',
 		'file'    => $migration,
-		'find'    => "\t\tif ( empty( \$result['errors'] ) ) {\n\t\t\t// Carried across before the flag flips",
-		'replace' => "\t\tif ( true ) {\n\t\t\t// Carried across before the flag flips",
+		'find'    => "\t\tif ( empty( \$result['errors'] ) ) {\n\t\t\t// Inside this branch, beside the other copies",
+		'replace' => "\t\tif ( true ) {\n\t\t\t// Inside this branch, beside the other copies",
 		'expect'  => 'a failed migration does not claim to have migrated',
 		'why'     => 'the flag decides which post types the next request queries',
 	),
@@ -1634,8 +1633,8 @@ $mutations = array(
 	array(
 		'id'      => 'B79',
 		'file'    => $migration,
-		'find'    => "\t\t\t\t'galleries' => \$counts['galleries'],",
-		'replace' => "\t\t\t\t'galleries' => 0,",
+		'find'    => "\t\t\t\t'galleries'  => \$counts['galleries'],",
+		'replace' => "\t\t\t\t'galleries'  => 0,",
 		'expect'  => 'plan counts the rows that exist',
 		// Aimed at what `plan()` reports rather than at `rows_under()`, which `lichtbild_rows()`
 		// also counts on: breaking the shared counter would take the rollback gating with it and
@@ -2002,8 +2001,8 @@ $mutations = array(
 	array(
 		'id'      => 'CAP3',
 		'file'    => $album_editor,
-		'find'    => "\t\t\$gallery    = \$gallery_id > 0 && current_user_can( 'edit_post', \$gallery_id )\n\t\t\t? \$this->repository->gallery( \$gallery_id )\n\t\t\t: null;",
-		'replace' => "\t\t\$gallery    = \$gallery_id > 0 ? \$this->repository->gallery( \$gallery_id ) : null;",
+		'find'    => "\t\t\$denied     = \$gallery_id > 0 && ! current_user_can( 'edit_post', \$gallery_id );",
+		'replace' => "\t\t\$denied     = false;",
 		'expect'  => 'a stored member the person cannot edit is not drawn',
 		'why'     => 'a member stored before the rule existed still names the gallery',
 	),
@@ -2047,6 +2046,211 @@ $mutations = array(
 		'replace' => "\t\t// primed nothing.",
 		'expect'  => 'the gallery editor primes its attachments in one call',
 		'why'     => 'priming changes no output, so only its absence can be asserted directly',
+	),
+
+	// A first migration interrupted after its renames: without schema 1 written up front, the
+	// next request reads "no option, owned rows" as a reinstall and declares it finished.
+	array(
+		'id'      => 'FIRST1',
+		'file'    => $migration,
+		'find'    => "\t\tif ( ! \$this->record_unmigrated( \$result['errors'] ) ) {",
+		'replace' => "\t\tif ( false ) {",
+		'expect'  => 'an interrupted first migration is reported as mixed',
+		'why'     => 'the half-finished site is reported migrated, without its standalone setting or Yoast keys, and offered no rollback',
+	),
+
+	// Classic menu items name the type they link to; WordPress drops one naming a type that is
+	// not registered. Each leg of the statement's conditions has a row beside it that it keeps out.
+	array(
+		'id'      => 'MENU1',
+		'file'    => $migration,
+		'find'    => "\$result['menu_items'] = \$this->move_menu_items( true, \$result['warnings'] );",
+		'replace' => "\$result['menu_items'] = 0;",
+		'expect'  => 'menu items follow the rename',
+		'why'     => 'every menu link to a gallery, album or tag archive vanishes at migration',
+	),
+	array(
+		'id'      => 'MENU2',
+		'file'    => $migration,
+		'find'    => "\$result['menu_items'] = \$this->move_menu_items( false, \$result['warnings'] );",
+		'replace' => "\$result['menu_items'] = 0;",
+		'expect'  => 'menu items follow the rename',
+		'why'     => 'the same links vanish at rollback, in the other direction',
+	),
+	array(
+		'id'      => 'MENU3',
+		'file'    => $migration,
+		'find'    => "\t\t\t\t. \" AND menu_item.post_type = 'nav_menu_item'\",",
+		'replace' => "\t\t\t\t,",
+		'expect'  => 'menu items of other objects are left alone',
+		'why'     => 'another post type carrying the same meta would be rewritten',
+	),
+	array(
+		'id'      => 'MENU4',
+		'file'    => $migration,
+		'find'    => "\"WHERE object_meta.meta_key = '_menu_item_object' AND object_meta.meta_value = %s\"",
+		'replace' => "\"WHERE object_meta.meta_value = %s\"",
+		'expect'  => 'menu items of other objects are left alone',
+		'why'     => 'any meta of a menu item holding the old name would be rewritten, not only its object',
+	),
+	array(
+		'id'      => 'MENU5',
+		'file'    => $migration,
+		'find'    => "\t\t\t\t. \" AND type_meta.meta_key = '_menu_item_type' AND type_meta.meta_value = %s\"",
+		'replace' => "\t\t\t\t. \" AND type_meta.meta_key = '_menu_item_type'\"",
+		'expect'  => 'menu items of other objects are left alone',
+		'why'     => 'a taxonomy item naming a post type would be renamed as though it linked to the post type',
+	),
+	array(
+		'id'      => 'MENU6',
+		'file'    => $migration,
+		'find'    => "'menu_items' => \$this->count_menu_items( ! \$migrated ),",
+		'replace' => "'menu_items' => 0,",
+		'expect'  => 'the plan counts the menu links to move',
+		'why'     => 'the confirmation screen would not say that menu links move',
+	),
+
+	// The gallery editor's exemption for an ID with no post behind it is for a deleted
+	// attachment the gallery held, not for an ID that does not exist yet.
+	array(
+		'id'      => 'RES1',
+		'file'    => $editor,
+		'find'    => "\t\t\tif ( ! \$type && \$record['id'] > 0 && ! isset( \$held[ \$record['id'] ] ) ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'expect'  => 'a gallery save does not reserve an attachment ID that does not exist yet',
+		'why'     => 'the next upload, anybody\'s, would appear in this gallery',
+	),
+	array(
+		'id'      => 'RES2',
+		'file'    => $editor,
+		'find'    => "\t\t\tif ( ! \$type && \$record['id'] > 0 && ! isset( \$held[ \$record['id'] ] ) ) {",
+		'replace' => "\t\t\tif ( ! \$type && \$record['id'] > 0 ) {",
+		'expect'  => 'a held attachment that was deleted keeps its ID',
+		'why'     => 'a deleted attachment would lose the ID that lets it come back',
+	),
+	array(
+		'id'      => 'RES3',
+		'file'    => $editor,
+		'find'    => "\t\t\tif ( \$readable && isset( \$row['tags'] ) && is_string( \$row['tags'] ) ) {",
+		'replace' => "\t\t\tif ( ( \$readable || ! \$type ) && isset( \$row['tags'] ) && is_string( \$row['tags'] ) ) {",
+		'expect'  => 'a gallery save does not reserve an attachment ID that does not exist yet',
+		'why'     => 'terms would be written against an attachment nobody can read',
+	),
+
+	// The album twin of the gallery editor's held map.
+	array(
+		'id'      => 'HELD1',
+		'file'    => $album_editor,
+		'find'    => "\t\t\t\t\t\$items[] = \$held[ \$gallery_id ];",
+		'replace' => "\t\t\t\t\t// dropped.",
+		'expect'  => 'an album save keeps a member it already holds when the person saving cannot edit it',
+		'why'     => 'a member is removed from the album by any save from someone who cannot edit it',
+	),
+	array(
+		'id'      => 'HELD2',
+		'file'    => $album_editor,
+		'find'    => "\t\t\t\t\t\$items[] = \$held[ \$gallery_id ];",
+		'replace' => "\t\t\t\t\t\$items[] = array( 'id' => \$gallery_id, 'cover_id' => 0, 'caption' => sanitize_text_field( (string) ( \$row['caption'] ?? '' ) ) );",
+		'expect'  => 'an album save keeps a member it already holds when the person saving cannot edit it',
+		'why'     => 'the cover and caption the screen did not offer for editing would be taken from the request',
+	),
+	array(
+		'id'      => 'HELD3',
+		'file'    => $album_editor,
+		'find'    => "\t\tif ( \$denied ) {",
+		'replace' => "\t\tif ( false ) {",
+		'expect'  => 'an album save keeps a member it already holds when the person saving cannot edit it',
+		'why'     => 'the screen would call a member that stays "missing and will be removed"',
+	),
+
+	// The admin screens of a site that never had Envira.
+	array(
+		'id'      => 'GEN1',
+		'file'    => $screen,
+		'find'    => "\t\tif ( ! \$this->settings->continues_envira() ) {\n\t\t\t\$this->render_own_storage( \$plan );",
+		'replace' => "\t\tif ( false ) {\n\t\t\t\$this->render_own_storage( \$plan );",
+		'expect'  => 'a site with no envira history is shown no envira in the admin',
+		'why'     => 'every fresh install is offered a rollback to a plugin it never had',
+	),
+	array(
+		'id'      => 'GEN2',
+		'file'    => $settings_php,
+		'find'    => "\t\t\t<?php if ( \$envira ) : ?>\n\t\t\t<form",
+		'replace' => "\t\t\t<?php if ( true ) : ?>\n\t\t\t<form",
+		'expect'  => 'a site with no envira history is shown no envira in the admin',
+		'why'     => 'a takeover choice for a shortcode the site does not register',
+	),
+	array(
+		'id'      => 'GEN3',
+		'file'    => $editor,
+		'find'    => "\t\tif ( \$this->settings->continues_envira() ) {\n\t\t\techo '<p class=\"description\">' .",
+		'replace' => "\t\tif ( true ) {\n\t\t\techo '<p class=\"description\">' .",
+		'expect'  => 'a site with no envira history is shown no envira in the admin',
+		'why'     => 'the editor promises an Envira shortcode the site does not register',
+	),
+
+	// The nonce on the migrate and rollback actions, pinned once the stub could refuse it.
+	array(
+		'id'      => 'NONCE1',
+		'file'    => $screen,
+		'find'    => "\t\tcheck_admin_referer( \$action );",
+		'replace' => '',
+		'expect'  => 'the migrate action refuses a foreign nonce',
+		'why'     => 'the most destructive action in the plugin would run on a forged request',
+	),
+
+	// The grid `sizes` hint.
+	array(
+		'id'      => 'SIZE1',
+		'file'    => $renderer,
+		'find'    => "\t\tif ( ! \$gallery->is_justified() ) {\n\t\t\t\$columns = \$gallery->columns();",
+		'replace' => "\t\tif ( false ) {\n\t\t\t\$columns = \$gallery->columns();",
+		'expect'  => 'columns gallery sizes covers its track width',
+		'why'     => 'a column tile is drawn from a derivative sized for a justified row',
+	),
+	array(
+		'id'      => 'SIZE2',
+		'file'    => $renderer,
+		'find'    => 'max( 200, (int) round( 2 * $gallery->row_height() * $aspect ) )',
+		'replace' => 'max( 200, (int) round( $gallery->row_height() * $aspect ) )',
+		'expect'  => 'justified gallery sizes overestimate the row basis',
+		'why'     => 'flex-grow stretches a tile past its basis, so the basis alone upscales',
+	),
+	array(
+		'id'      => 'PAGE1',
+		'file'    => $renderer,
+		'find'    => "'page'       => max( 1, min( (int) \$page, \$gallery->page_count() ) ),",
+		'replace' => "'page'       => (int) \$page,",
+		'expect'  => 'the client config names the page the grid shows',
+		'why'     => 'the script would page from a page the grid does not show',
+	),
+
+	// The settings sanitiser.
+	array(
+		'id'      => 'BOOL1',
+		'file'    => $config,
+		'find'    => "\t\t\tif ( is_bool( \$default ) ) {",
+		'replace' => "\t\t\tif ( is_bool( \$default ) && 'download' !== \$key ) {",
+		'expect'  => 'every setting survives a save',
+		'why'     => 'a boolean the loop misses keeps its default for ever',
+	),
+	array(
+		'id'      => 'TXT1',
+		'file'    => $config,
+		'find'    => "\$value = isset( \$input[ \$key ] ) && is_string( \$input[ \$key ] ) ? \$input[ \$key ] : '';\n\n\t\treturn sanitize_text_field",
+		'replace' => "\$value = isset( \$input[ \$key ] ) ? (string) \$input[ \$key ] : '';\n\n\t\treturn sanitize_text_field",
+		'expect'  => 'an array submitted for a text setting is not stored as text',
+		'why'     => 'an array becomes the label "Array"',
+	),
+
+	// The pending screen's unreadable count.
+	array(
+		'id'      => 'SURV1',
+		'file'    => $migration,
+		'find'    => "\t\t\t\tif ( ! \$own ) {\n\t\t\t\t\t\$survey['unreadable']++;\n\t\t\t\t}",
+		'replace' => "\t\t\t\t\$survey['unreadable']++;",
+		'expect'  => 'a gallery with its own record is not counted as unreadable',
+		'why'     => 'a gallery created in Lichtbild is announced as one that will render empty',
 	),
 
 );
@@ -2159,7 +2363,7 @@ $names = false;
 // and it undercounts badly, because most mutations turn several checks red and the names never
 // say so — the collateral is real coverage.
 // `--fixture=<path>` runs every mutation against a fixture other than the default. The point is
-// not convenience: the committed synthetic fixture passes all 206 checks, and a corpus that
+// not convenience: the committed synthetic fixture passes every check, and a corpus that
 // passes while pinning nothing is exactly the empty-filter-reads-as-a-pass trap this file
 // exists to catch. Measuring how many mutations it kills is the only thing that says whether it
 // covers anything, and that measurement is impossible without this flag.

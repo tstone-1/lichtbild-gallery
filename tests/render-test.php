@@ -959,6 +959,113 @@ if ( null !== $orphan_link ) {
 	);
 }
 
+// The `sizes` hint, which the browser reads before layout to choose a derivative from `srcset`.
+// It was `row_height * aspect` in both layouts, so a column tile about 390px wide announced 225px
+// and a 1x browser upscaled the 300w derivative. Evaluated here the way a browser does: the first
+// media condition the viewport satisfies picks the length, which is then resolved against that
+// viewport. The tile width it has to cover is the column grid's own arithmetic from
+// `assets/css/lichtbild.css` -- the count capped at two up to 480px and three up to 700px --
+// across a content column no wider than 1200px, gaps ignored, which only makes the tile larger.
+$checks->expect( 'columns gallery sizes covers its track width', 'justified gallery sizes overestimate the row basis' );
+
+$sizes_subject = 0;
+
+foreach ( array_keys( $site->attachments ) as $candidate_id ) {
+	if ( '' !== ( new Lichtbild_Item( (int) $candidate_id, array() ) )->srcset( 'medium_large' ) ) {
+		$sizes_subject = (int) $candidate_id;
+
+		break;
+	}
+}
+
+$announced = static function ( $sizes, $viewport ) {
+	foreach ( array_map( 'trim', explode( ',', $sizes ) ) as $entry ) {
+		$value = $entry;
+
+		if ( preg_match( '/^\(max-width:\s*(\d+)px\)\s+(.+)$/', $entry, $condition ) ) {
+			if ( $viewport > (int) $condition[1] ) {
+				continue;
+			}
+
+			$value = $condition[2];
+		}
+
+		if ( preg_match( '/^(\d+)px$/', $value, $length ) ) {
+			return (float) $length[1];
+		}
+
+		if ( preg_match( '/^(\d+)vw$/', $value, $length ) ) {
+			return $viewport * (float) $length[1] / 100;
+		}
+
+		if ( preg_match( '/^calc\(100vw \/ (\d+)\)$/', $value, $length ) ) {
+			return $viewport / (float) $length[1];
+		}
+
+		return -1.0;
+	}
+
+	return -1.0;
+};
+
+$sizes_of = static function ( array $settings ) use ( $renderer, $sizes_subject ) {
+	$html = $renderer->items(
+		new Lichtbild_Gallery( 424250, $settings, array( new Lichtbild_Item( $sizes_subject, array() ) ) ),
+		array( new Lichtbild_Item( $sizes_subject, array() ) )
+	);
+
+	return preg_match( '/ sizes="([^"]*)"/', $html, $found ) ? html_entity_decode( $found[1], ENT_QUOTES ) : '';
+};
+
+if ( $sizes_subject > 0 ) {
+	foreach ( array( 1, 2, 3, 6 ) as $columns ) {
+		$sizes = $sizes_of( array( 'layout' => 'columns', 'columns' => $columns, 'row_height' => 150 ) );
+
+		foreach ( array( 390, 600, 1000, 1400, 2000 ) as $viewport ) {
+			$now   = $viewport <= 480 ? min( $columns, 2 ) : ( $viewport <= 700 ? min( $columns, 3 ) : $columns );
+			$track = min( $viewport, 1200 ) / $now;
+
+			$checks->assert(
+				'columns gallery sizes covers its track width',
+				$announced( $sizes, $viewport ) >= $track,
+				sprintf( '%d columns at %dpx: tile %.0fpx, sizes "%s" announced %.0fpx', $columns, $viewport, $track, $sizes, $announced( $sizes, $viewport ) )
+			);
+		}
+	}
+
+	$subject_aspect = ( new Lichtbild_Item( $sizes_subject, array() ) )->aspect();
+	$sizes          = $sizes_of( array( 'layout' => 'justified', 'row_height' => 150 ) );
+
+	$checks->assert(
+		'justified gallery sizes overestimate the row basis',
+		$announced( $sizes, 1000 ) >= 1.5 * 150 * $subject_aspect,
+		sprintf( 'basis %.0fpx, sizes "%s"', 150 * $subject_aspect, $sizes )
+	);
+}
+
+// A page past the last one renders the last page, and the script has to be told the page it got.
+// Told the one the URL asked for, it starts its paging arithmetic from a page that does not exist.
+$checks->expect( 'the client config names the page the grid shows' );
+
+if ( $sizes_subject > 0 ) {
+	$paged = new Lichtbild_Gallery(
+		424251,
+		array( 'layout' => 'justified', 'pagination' => true, 'per_page' => 1 ),
+		array( new Lichtbild_Item( $sizes_subject, array() ), new Lichtbild_Item( $sizes_subject, array() ) )
+	);
+
+	$paged_html   = $renderer->gallery( $paged, 9 );
+	$paged_config = preg_match( '/data-lichtbild-config="([^"]*)"/', $paged_html, $found )
+		? json_decode( html_entity_decode( $found[1], ENT_QUOTES ), true )
+		: array();
+
+	$checks->assert(
+		'the client config names the page the grid shows',
+		2 === $paged->page_count() && 2 === ( $paged_config['page'] ?? 0 ),
+		'pages ' . $paged->page_count() . ', config page ' . wp_json_encode( $paged_config['page'] ?? null )
+	);
+}
+
 // An item with no attachment and no frozen src has no image to show, so the renderer drops it.
 // That is the one legitimate reason a figure may be missing, and on the real fixture it never
 // happens — every one of the 2,264 items carries a src — so 'every renderable item became a
@@ -2633,15 +2740,39 @@ $site->galleries[ $editor_id ]['lichtbild'] = $order_record;
 // The settings sanitiser.
 // ---------------------------------------------------------------------------
 
-$sanitised = Lichtbild_Config::sanitize( $editor_settings_payload( Lichtbild_Config::defaults() ) );
+// Submitted as the defaults with every boolean turned the other way, because `sanitize()` starts
+// from the defaults: a key it never reads comes back present and at its default, so presence
+// alone, or a round trip of the defaults themselves, passes for a setting no save can change.
+// Pagination needs a page size to stay on, so one is given.
+$flipped = Lichtbild_Config::defaults();
 
-foreach ( array_keys( Lichtbild_Config::defaults() ) as $setting_key ) {
+foreach ( $flipped as $setting_key => $setting_value ) {
+	if ( is_bool( $setting_value ) ) {
+		$flipped[ $setting_key ] = ! $setting_value;
+	}
+}
+
+$flipped['per_page'] = 10;
+$sanitised           = Lichtbild_Config::sanitize( $editor_settings_payload( $flipped ) );
+
+foreach ( $flipped as $setting_key => $setting_value ) {
 	$checks->assert(
 		'every setting survives a save',
-		array_key_exists( $setting_key, $sanitised ),
-		$setting_key . ' is in the schema but not in what sanitize() returns'
+		array_key_exists( $setting_key, $sanitised ) && $sanitised[ $setting_key ] === $setting_value,
+		$setting_key . ' was submitted as ' . wp_json_encode( $setting_value ) . ' and sanitize() returned '
+			. wp_json_encode( $sanitised[ $setting_key ] ?? null )
 	);
 }
+
+// A form field is a string or absent, but nothing stops a request sending `tags_all_label[]`.
+// Cast, the array became the word "Array", stored as the label every visitor sees.
+$array_fields = @Lichtbild_Config::sanitize( array( 'tags_all_label' => array( 'x' ), 'layout' => array( 'columns' ) ) );
+
+$checks->assert(
+	'an array submitted for a text setting is not stored as text',
+	'' === $array_fields['tags_all_label'] && Lichtbild_Config::defaults()['layout'] === $array_fields['layout'],
+	'label ' . wp_json_encode( $array_fields['tags_all_label'] ) . ', layout ' . wp_json_encode( $array_fields['layout'] )
+);
 
 // A checkbox that is off sends nothing, so absence has to read as false. Written with the
 // stored-record rule — absent means "use the default" — a box whose default is true could
@@ -3259,7 +3390,8 @@ foreach ( array_keys( $pre_migration_albums ) as $candidate_id ) {
 $checks->expect(
 	'a gallery the person cannot edit is not stored as a member',
 	'the gallery picker omits what the person cannot edit',
-	'a stored member the person cannot edit is not drawn'
+	'a stored member the person cannot edit is not drawn',
+	'an album save keeps a member it already holds when the person saving cannot edit it'
 );
 
 if ( $album_edit_id > 0 ) {
@@ -3492,11 +3624,49 @@ if ( $album_edit_id > 0 ) {
 				. ( false !== strpos( $stored_allowed_form, esc_html( $stored_title ) ) ? 'yes' : 'no' )
 				. ', without: ' . ( false !== strpos( $stored_denied_form, esc_html( $stored_title ) ) ? 'yes' : 'no' )
 		);
+
+		// The member held, saved by someone who cannot edit it. Refusing it as well removed it
+		// from the album on the next save by anyone who could not edit that gallery, while the
+		// screen called it "missing"; it stays, as stored, and the submitted caption is ignored
+		// because the screen does not offer that person the gallery to edit.
+		$adding_held = $adding;
+		$adding_held['lichtbild_album_items']['new']['caption'] = 'Held caption';
+
+		$album_save( $album_editor, $album_edit_id, $adding_held );
+
+		$site->capability_overrides[ 'edit_post:' . $outsider ] = false;
+
+		$resubmitted = $adding_held;
+		$resubmitted['lichtbild_album_items']['new']['caption'] = 'Submitted caption';
+
+		$album_save( $album_editor, $album_edit_id, $resubmitted );
+		// Guarded: a reader that finds no album would fatal here and pre-empt the check that should fail.
+		$kept_album  = $album_reader()->album( $album_edit_id );
+		$kept_member = null === $kept_album ? null : lichtbild_album_member( $kept_album, $outsider );
+
+		ob_start();
+		$album_editor->render_galleries_box( (object) array( 'ID' => $album_edit_id ) );
+		$held_form = (string) ob_get_clean();
+
+		unset( $site->capability_overrides[ 'edit_post:' . $outsider ] );
+
+		$album_save( $album_editor, $album_edit_id, $album_payload( $album_record, $album_edit_id ) );
+
+		$checks->assert(
+			'an album save keeps a member it already holds when the person saving cannot edit it',
+			null !== $kept_member
+				&& 'Held caption' === $kept_member['caption']
+				&& false !== strpos( $held_form, esc_html( 'You cannot edit gallery ' . $outsider . '; it stays in this album.' ) )
+				&& false === strpos( $held_form, esc_html( $stored_title ) ),
+			'kept: ' . wp_json_encode( $kept_member ) . ', placeholder drawn: '
+				. ( false !== strpos( $held_form, 'You cannot edit gallery ' . $outsider ) ? 'yes' : 'no' )
+		);
 	} else {
 		foreach ( array(
 			'a gallery the person cannot edit is not stored as a member',
 			'the gallery picker omits what the person cannot edit',
 			'a stored member the person cannot edit is not drawn',
+			'an album save keeps a member it already holds when the person saving cannot edit it',
 		) as $unreachable ) {
 			$checks->assert( $unreachable, false, 'no gallery outside this album to use as the unauthorised one' );
 		}
@@ -4182,6 +4352,7 @@ $checks->expect(
 	're-migrating keeps an edit made in Lichtbild',
 	're-migrating brings in an edit made in Envira',
 	'a gallery created in Lichtbild still renders after a rollback',
+	'a gallery with its own record is not counted as unreadable',
 	'an album created in Lichtbild still renders after a rollback'
 );
 
@@ -4270,6 +4441,24 @@ if ( 2 === count( $remigrate_ids ) && ! $settings->has_migrated() ) {
 		'a gallery created in Lichtbild still renders after a rollback',
 		null !== $created && $created->count() > 0,
 		null === $created ? 'the rolled-back site found no gallery' : $created->count() . ' items'
+	);
+
+	// And the pending screen must not count it as a gallery that will render empty: it has no
+	// Envira record, and it renders from its own. Compared against the same plan without it, so
+	// the check reads the one gallery rather than whatever the fixture's own count is.
+	$with_created = $migration->plan();
+	$created_row  = $site->galleries[ $created_id ];
+	unset( $site->galleries[ $created_id ] );
+	$site->build_tables();
+	$without_created = $migration->plan();
+	$site->galleries[ $created_id ] = $created_row;
+	$site->build_tables();
+
+	$checks->assert(
+		'a gallery with its own record is not counted as unreadable',
+		$with_created['unreadable'] === $without_created['unreadable']
+			&& $with_created['galleries'] === $without_created['galleries'] + 1,
+		'unreadable ' . $without_created['unreadable'] . ' without it, ' . $with_created['unreadable'] . ' with it'
 	);
 
 	$created_album_id                   = 999003;
@@ -4503,6 +4692,173 @@ $migration->rollback();
 unset( $site->options[ Lichtbild_Settings::OPTION_STANDALONE ], $site->options[ Lichtbild_Settings::OPTION_STANDALONE_ENVIRA ] );
 
 // ============================================================================
+// An interrupted FIRST migration.
+//
+// Both interrupted-migration checks above start from a site that already holds schema 1, which a
+// rollback writes. A site that has never migrated holds no schema option at all, and
+// `Lichtbild_Settings::initialise()` reads "no option, rows under Lichtbild's types" as a reinstall
+// over migrated content and writes 2. So a first migration that died after the renames used to be
+// declared finished by the next request: no standalone setting, no Yoast keys, no rollback offered.
+//
+// The interruption is a request that never returns, not a write that fails: the stub throws from
+// the standalone copy, the first option write after the renames, so nothing after it runs.
+// ============================================================================
+
+$checks->expect( 'an interrupted first migration is reported as mixed' );
+
+if ( ! $settings->has_migrated() && ! $settings->envira_is_active() ) {
+	$schema_was        = $site->options[ Lichtbild_Settings::OPTION_SCHEMA ] ?? null;
+	$capabilities_were = $site->capabilities;
+
+	unset( $site->options[ Lichtbild_Settings::OPTION_SCHEMA ] );
+
+	$site->halt_options_on = array( Lichtbild_Settings::OPTION_STANDALONE );
+	$first_halted          = false;
+
+	try {
+		( new Lichtbild_Migration( new Lichtbild_Settings() ) )->migrate();
+	} catch ( Lichtbild_Test_Halt $halt ) {
+		$first_halted = 'halted:' . Lichtbild_Settings::OPTION_STANDALONE === $halt->getMessage();
+	}
+
+	$site->halt_options_on = array();
+	$site->capabilities    = true;
+
+	// A fresh settings object is the next request: `initialise()` memoises per instance.
+	$next_settings  = new Lichtbild_Settings();
+	$next_migration = new Lichtbild_Migration( $next_settings );
+	$first_plan     = $next_migration->plan();
+	$first_screen   = lichtbild_test_screen( new Lichtbild_Migration_Screen( $next_migration, $next_settings ) );
+
+	$checks->assert(
+		'an interrupted first migration is reported as mixed',
+		$first_halted
+			&& ! $next_settings->has_migrated()
+			&& ! empty( $first_plan['mixed'] )
+			&& false !== strpos( $first_screen, 'value="' . Lichtbild_Migration_Screen::ACTION_ROLLBACK . '"' ),
+		'halted: ' . var_export( $first_halted, true ) . ', schema: '
+			. wp_json_encode( $site->options[ Lichtbild_Settings::OPTION_SCHEMA ] ?? null )
+			. ', mixed: ' . var_export( ! empty( $first_plan['mixed'] ), true )
+	);
+
+	$next_migration->rollback();
+
+	$site->capabilities = $capabilities_were;
+
+	if ( null === $schema_was ) {
+		unset( $site->options[ Lichtbild_Settings::OPTION_SCHEMA ] );
+	} else {
+		$site->options[ Lichtbild_Settings::OPTION_SCHEMA ] = $schema_was;
+	}
+}
+
+// ============================================================================
+// Classic menu items name the type they link to, and the rename has to reach them.
+//
+// `wp_setup_nav_menu_item()` marks an item whose `_menu_item_object` names an unregistered type
+// `_invalid`, and the menu drops it without a word, so every menu link to a gallery, album or tag
+// archive vanished at migration -- measured on a real install. Beside the three items that must
+// move sit four that must not: one linking to a page, one taxonomy item naming a post type, a
+// post that is not a menu item, and another meta key on a moving item holding the same word.
+// Each is the row a statement that dropped one of its conditions would also change.
+// ============================================================================
+
+$checks->expect( 'menu items follow the rename', 'menu items of other objects are left alone', 'the plan counts the menu links to move' );
+
+if ( ! $settings->has_migrated() && ! $settings->envira_is_active() ) {
+	$menu_meta = array(
+		1  => array( 9900001, '_menu_item_type', 'post_type' ),
+		2  => array( 9900001, '_menu_item_object', Lichtbild_Repository::GALLERY_POST_TYPE ),
+		3  => array( 9900001, '_menu_item_xfn', Lichtbild_Repository::GALLERY_POST_TYPE ),
+		4  => array( 9900002, '_menu_item_type', 'taxonomy' ),
+		5  => array( 9900002, '_menu_item_object', Lichtbild_Repository::TAG_TAXONOMY ),
+		6  => array( 9900003, '_menu_item_type', 'post_type' ),
+		7  => array( 9900003, '_menu_item_object', 'page' ),
+		8  => array( 9900004, '_menu_item_type', 'taxonomy' ),
+		9  => array( 9900004, '_menu_item_object', Lichtbild_Repository::GALLERY_POST_TYPE ),
+		10 => array( 9900005, '_menu_item_type', 'post_type' ),
+		11 => array( 9900005, '_menu_item_object', Lichtbild_Repository::GALLERY_POST_TYPE ),
+		12 => array( 9900006, '_menu_item_type', 'post_type' ),
+		13 => array( 9900006, '_menu_item_object', Lichtbild_Repository::ALBUM_POST_TYPE ),
+	);
+
+	foreach ( $menu_meta as $meta_id => $meta ) {
+		$site->meta_rows[ $meta_id ] = array(
+			'post_id'    => $meta[0],
+			'meta_key'   => $meta[1],
+			'meta_value' => $meta[2],
+		);
+	}
+
+	foreach ( array( 9900001, 9900002, 9900003, 9900004, 9900006 ) as $menu_post ) {
+		$site->posts[ $menu_post ] = array( 'post_type' => 'nav_menu_item' );
+	}
+
+	$site->posts[9900005] = array( 'post_type' => 'post' );
+
+	$menu_values = static function () use ( $site ) {
+		return array_map(
+			static function ( $row ) {
+				return $row['meta_value'];
+			},
+			$site->meta_rows
+		);
+	};
+
+	$menu_before        = $menu_values();
+	$menu_plan          = ( new Lichtbild_Migration( $settings ) )->plan();
+	$capabilities_were  = $site->capabilities;
+	$site->capabilities = true;
+	$menu_screen        = lichtbild_test_screen( new Lichtbild_Migration_Screen( new Lichtbild_Migration( $settings ), $settings ) );
+	$site->capabilities = $capabilities_were;
+	$menu_up     = ( new Lichtbild_Migration( $settings ) )->migrate();
+	$menu_after  = $menu_values();
+	$menu_down   = ( new Lichtbild_Migration( $settings ) )->rollback();
+	$menu_back   = $menu_values();
+
+	$moved = array(
+		2  => Lichtbild_Post_Types::GALLERY,
+		5  => Lichtbild_Post_Types::TAG,
+		13 => Lichtbild_Post_Types::ALBUM,
+	);
+
+	$checks->assert(
+		'menu items follow the rename',
+		array_replace( $menu_before, $moved ) === $menu_after
+			&& $menu_before === $menu_back
+			&& 3 === (int) $menu_up['menu_items']
+			&& 3 === (int) $menu_down['menu_items'],
+		'after migrating: ' . wp_json_encode( array_intersect_key( $menu_after, $moved ) )
+			. ', after rolling back: ' . wp_json_encode( array_intersect_key( $menu_back, $moved ) )
+			. ', counted ' . (int) $menu_up['menu_items'] . ' and ' . (int) $menu_down['menu_items']
+	);
+
+	$checks->assert(
+		'menu items of other objects are left alone',
+		array_diff_key( $menu_before, $moved ) === array_diff_key( $menu_after, $moved ),
+		'changed: ' . wp_json_encode( array_diff_assoc( array_diff_key( $menu_after, $moved ), $menu_before ) )
+	);
+
+	$checks->assert(
+		'the plan counts the menu links to move',
+		3 === (int) $menu_plan['menu_items']
+			&& false !== strpos( $menu_screen, 'Points 3 menu links at the new names' ),
+		'plan counted ' . (int) $menu_plan['menu_items']
+	);
+
+	$site->meta_rows = array();
+
+	unset(
+		$site->posts[9900001],
+		$site->posts[9900002],
+		$site->posts[9900003],
+		$site->posts[9900004],
+		$site->posts[9900005],
+		$site->posts[9900006]
+	);
+}
+
+// ============================================================================
 // The last statement of a migration, and the one whose failure is invisible.
 //
 // The schema option is what every read consults, so it decides which post types the *next*
@@ -4664,20 +5020,39 @@ $site->capabilities   = true;
 /**
  * Runs the migrate handler under a given request and reports how the request ended.
  *
+ * The form's own nonce is added unless the body names one, because the stub verifies it: a
+ * helper that left it out would make every check below a check of the nonce refusal.
+ *
  * @param Lichtbild_Migration_Screen $screen The screen.
  * @param string                  $method Request method.
  * @param array                   $post   POST body.
+ * @param string                  $action Which action to submit.
  *
  * @return string Either `die:<code>`, `redirect`, or `completed`.
  */
-function lichtbild_test_submit( $screen, $method, $post ) {
+function lichtbild_test_submit( $screen, $method, $post, $action = Lichtbild_Migration_Screen::ACTION_MIGRATE ) {
+	if ( ! array_key_exists( '_wpnonce', $post ) ) {
+		$post['_wpnonce'] = wp_create_nonce( $action );
+	}
+
+	if ( null === $post['_wpnonce'] ) {
+		unset( $post['_wpnonce'] );
+	}
+
 	$_SERVER['REQUEST_METHOD'] = $method;
 	$_POST                     = $post;
+	$_REQUEST                  = $post;
 
 	try {
-		$screen->handle_migrate();
+		if ( Lichtbild_Migration_Screen::ACTION_ROLLBACK === $action ) {
+			$screen->handle_rollback();
+		} else {
+			$screen->handle_migrate();
+		}
 	} catch ( Lichtbild_Test_Halt $halt ) {
 		return $halt->getMessage();
+	} finally {
+		$_REQUEST = array();
 	}
 
 	return 'completed';
@@ -4709,6 +5084,36 @@ $checks->assert(
 	'die:403' === lichtbild_test_submit( $screen, 'POST', array( 'lichtbild_confirm' => '1' ) ),
 	'a submission without manage_options was accepted'
 );
+
+// And the nonce, the third guard of the same handler. The capability is granted so that the
+// 403 can only be the nonce's, and each refusal sits beside its control: the same request with
+// the form's own nonce gets past the guard and is redirected.
+$site->capabilities = true;
+$before_nonce       = get_post_type( array_key_first( $site->galleries ) );
+
+$checks->assert(
+	'the migrate action refuses a foreign nonce',
+	'die:403' === lichtbild_test_submit(
+		$screen,
+		'POST',
+		array(
+			'lichtbild_confirm' => '1',
+			'_wpnonce'          => wp_create_nonce( Lichtbild_Migration_Screen::ACTION_ROLLBACK ),
+		)
+	)
+		&& get_post_type( array_key_first( $site->galleries ) ) === $before_nonce
+		&& 'redirect' === lichtbild_test_submit( $screen, 'POST', array() ),
+	'a migration was accepted under the rollback\'s nonce'
+);
+
+$checks->assert(
+	'the rollback action refuses a missing nonce',
+	'die:403' === lichtbild_test_submit( $screen, 'POST', array( '_wpnonce' => null ), Lichtbild_Migration_Screen::ACTION_ROLLBACK )
+		&& 'redirect' === lichtbild_test_submit( $screen, 'POST', array(), Lichtbild_Migration_Screen::ACTION_ROLLBACK ),
+	'a rollback was accepted without a nonce'
+);
+
+$site->capabilities = false;
 
 $_POST                     = array();
 $_SERVER['REQUEST_METHOD'] = 'GET';
@@ -6362,6 +6767,42 @@ $audit_record = array( 'version' => 2, 'settings' => Lichtbild_Config::defaults(
 $site->galleries[9001] = array( 'lichtbild' => $audit_record );
 $site->albums[9003] = array( 'lichtbild' => array( 'version' => 2, 'settings' => Lichtbild_Album_Config::defaults(), 'items' => array( array( 'id' => 9001, 'cover_id' => 0, 'caption' => '' ) ) ) );
 
+// A site with no Envira history starts on Lichtbild's own storage, so the settings page it sees
+// first has nothing to say about Envira: no status line, no takeover choice for a shortcode it
+// does not register, and no rollback that `rollback()` would refuse. Asserted on the rendered
+// page and the editor's shortcode box, beside the same screens on a site that does continue
+// Envira, where all of it has to be present -- so "absent" cannot mean "the page drew nothing".
+$admin_screens = static function () use ( $audit_settings, $audit_editor ) {
+	$audit_settings->set_migration_screen( new Lichtbild_Migration_Screen( new Lichtbild_Migration( $audit_settings ), $audit_settings ) );
+	delete_transient( Lichtbild_Migration_Screen::RESULT . get_current_user_id() );
+
+	ob_start();
+	$audit_settings->render_page();
+	$audit_editor->render_shortcode_box( (object) array( 'ID' => 9001 ) );
+
+	return (string) ob_get_clean();
+};
+
+$generic_admin = $admin_screens();
+
+$site->options['lichtbild_slug_scheme'] = 'envira';
+$envira_admin                           = $admin_screens();
+$site->options['lichtbild_slug_scheme'] = 'generic';
+
+$checks->assert(
+	'a site with no envira history is shown no envira in the admin',
+	false === stripos( $generic_admin, 'envira' )
+		&& false === strpos( $generic_admin, 'value="' . Lichtbild_Migration_Screen::ACTION_ROLLBACK . '"' )
+		&& false === strpos( $generic_admin, 'name="' . Lichtbild_Settings::OPTION_TAKEOVER . '"' )
+		&& false !== strpos( $generic_admin, 'stored under Lichtbild&#039;s own types' )
+		&& false !== strpos( $envira_admin, 'value="' . Lichtbild_Migration_Screen::ACTION_ROLLBACK . '"' )
+		&& false !== strpos( $envira_admin, 'name="' . Lichtbild_Settings::OPTION_TAKEOVER . '"' )
+		&& false !== strpos( $envira_admin, 'The Envira shortcode with this ID keeps working too' ),
+	'generic page mentions Envira: ' . ( false !== stripos( $generic_admin, 'envira' ) ? 'yes' : 'no' )
+		. ', the Envira page offers the rollback: '
+		. ( false !== strpos( $envira_admin, 'value="' . Lichtbild_Migration_Screen::ACTION_ROLLBACK . '"' ) ? 'yes' : 'no' )
+);
+
 foreach ( array( array( $audit_editor, 9001, 'lichtbild', 'galleries' ), array( $audit_album_editor, 9003, 'lichtbild_album', 'albums' ) ) as $case ) {
 	list( $writer, $post_id, $prefix, $bucket ) = $case;
 	$nonce_name = $writer::NONCE;
@@ -6436,6 +6877,67 @@ $site->capability_overrides['read_post:501'] = true;
 $_POST['lichtbild_items']['i0']['id'] = 77777;
 $audit_editor->save( 9001 );
 $checks->assert( 'gallery saves retain deleted attachment fallback URLs', 'https://example.test/dummy.jpg' === ( $site->galleries[9001]['lichtbild']['items'][0]['src'] ?? '' ) );
+
+// An ID with no post behind it that the gallery does not hold is not a deleted attachment but one
+// that does not exist yet. Post IDs are sequential, so storing it would show the next upload --
+// anybody's, attached to anything -- in this gallery, already tagged. The row keeps its frozen URL
+// and loses the ID, and no terms are written for it. The control in the same assertion: a readable
+// attachment named in the same save still has its tags written, so "no terms" is not a tag path
+// that has stopped working.
+$term_writes = static function () use ( &$site ) {
+	return array_values(
+		array_map(
+			static function ( $write ) {
+				return $write['post'];
+			},
+			array_filter(
+				$site->writes,
+				static function ( $write ) {
+					return 'wp_set_object_terms' === $write['fn'];
+				}
+			)
+		)
+	);
+};
+
+$site->writes             = array();
+$_POST['lichtbild_items'] = array(
+	'i0' => array( 'id' => 77777, 'src' => 'https://example.test/dummy.jpg', 'tags' => 'Reserved' ),
+	'i1' => array( 'id' => 501, 'src' => 'https://example.test/image.jpg', 'tags' => 'Kept' ),
+);
+$_POST['lichtbild_order'] = 'i0,i1';
+$audit_editor->save( 9001 );
+$reserved = $site->galleries[9001]['lichtbild']['items'][0] ?? array();
+
+$checks->assert(
+	'a gallery save does not reserve an attachment ID that does not exist yet',
+	0 === ( $reserved['id'] ?? -1 )
+		&& 'https://example.test/dummy.jpg' === ( $reserved['src'] ?? '' )
+		&& array( 501 ) === $term_writes(),
+	'stored ' . wp_json_encode( $reserved ) . ', terms written for ' . wp_json_encode( $term_writes() )
+);
+
+// The control for the exemption itself: an attachment the gallery holds, deleted since, keeps its
+// ID, because that is the case the exemption exists for and an ID kept is what lets the row come
+// back if the attachment is restored.
+$_POST['lichtbild_items'] = array( 'i0' => array( 'id' => 501, 'src' => 'https://example.test/image.jpg' ) );
+$_POST['lichtbild_order'] = 'i0';
+$audit_editor->save( 9001 );
+
+$deleted_post       = $site->posts[501];
+$deleted_attachment = $site->attachments[501];
+unset( $site->posts[501], $site->attachments[501] );
+
+$audit_editor->save( 9001 );
+
+$site->posts[501]       = $deleted_post;
+$site->attachments[501] = $deleted_attachment;
+
+$checks->assert(
+	'a held attachment that was deleted keeps its ID',
+	501 === ( $site->galleries[9001]['lichtbild']['items'][0]['id'] ?? 0 ),
+	'stored ' . wp_json_encode( $site->galleries[9001]['lichtbild']['items'][0] ?? null )
+);
 
 // EXIF is attachment metadata too, and was the one read outside that rule until 26.10.0. The
 // stub keys metadata by ID whatever the post type, so a non-attachment carrying some is exactly

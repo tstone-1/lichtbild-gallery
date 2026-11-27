@@ -1,8 +1,8 @@
 # Changelog
 
 What changed in each release, and nothing else. The *reasoning* — why a decision was taken,
-what a trap cost, how a deploy was verified — lives in `AGENTS.md`, which is the documentation
-of record; this file is the short answer to "what shipped in 26.8.4".
+what a trap cost, how a deploy was verified — lives in `AGENTS.md`, which indexes it, and in
+`docs/lessons.md` and `docs/deploys.md`, which hold it; this file is the short answer to "what shipped in 26.8.4".
 
 Versions are CalVer `YY.M.MICRO` and live in the `lichtbild-gallery.php` header and the `LICHTBILD_VERSION`
 constant, which must agree. Dates are the deploy date.
@@ -17,6 +17,33 @@ landed before anything was deployed, so the two shipped together as 26.8.4.
 > or class name in an old entry as "the thing now called that", not as the string that was on disk
 > at the time. Nothing else about those entries was altered: the dates, the counts, the measured
 > numbers and the reasoning are as they were written.
+
+## [26.11.1] - 2026-11-27
+
+### Fixed
+- Migration and rollback move classic navigation menu links to galleries, albums and image tags
+  onto the renamed types, so the links no longer disappear from menus. The confirmation screen
+  says how many links will move.
+- A first migration that is interrupted part-way is reported as unfinished and offers the
+  rollback, instead of being taken as complete without the permalink setting and the Yoast
+  settings.
+- Saving an album keeps member galleries that the person saving cannot edit, instead of
+  removing them and calling them missing.
+- Saving a gallery no longer stores an image ID that does not exist yet, so a later upload by
+  another user cannot appear in that gallery.
+- Sites that never had Envira Gallery are no longer shown Envira status, the Envira shortcode
+  setting or a rollback button that could only fail.
+- Column galleries announce their real tile width to the browser, so thumbnails are no longer
+  upscaled from too-small images; justified rows allow for their stretch.
+- Links in lightbox captions can be clicked.
+- A settings field submitted as a list is no longer stored as the word "Array". The lightbox
+  data no longer carries an unused tag list, and the script's current page matches the page the
+  grid shows.
+- The public-safe push hook also checks commit author and committer identities and annotated
+  tags. The layout test launches the browser with its sandbox.
+
+### Changed
+- Tested up to WordPress 7.2.
 
 ## [26.11.0] - 2026-11-01
 

@@ -209,6 +209,28 @@ class Lichtbild_Test_Site {
 	public $fail_options_on = array();
 
 	/**
+	 * Option names whose write ends the request, the way a timeout or a fatal in a hook does.
+	 *
+	 * A failed write and a request that never returns leave different states behind: the first
+	 * lets the code read its own failure and say so, the second runs nothing after the call.
+	 * The interrupted migration is the second kind, and only an exception can model it.
+	 *
+	 * @var string[]
+	 */
+	public $halt_options_on = array();
+
+	/**
+	 * Post meta rows outside the gallery and album records, keyed by meta ID.
+	 *
+	 * Each `array{post_id:int,meta_key:string,meta_value:string}`, as the table holds them. The
+	 * menu-item meta a migration renames lives here, beside rows that must not be touched, so a
+	 * statement that drops one of its conditions changes a row it should not.
+	 *
+	 * @var array<int,array>
+	 */
+	public $meta_rows = array();
+
+	/**
 	 * Cache-priming calls made this run, each `array{ids:int[]}`.
 	 *
 	 * @var array<int,array>
@@ -751,6 +773,10 @@ function update_option( $name, $value ) {
 		return false;
 	}
 
+	if ( in_array( $name, $site->halt_options_on, true ) ) {
+		throw new Lichtbild_Test_Halt( 'halted:' . $name );
+	}
+
 	$site->options[ $name ] = $value;
 
 	return true;
@@ -939,7 +965,194 @@ class Lichtbild_Test_wpdb {
 	public function get_var( $sql ) {
 		$this->get_var_calls++;
 
+		if ( preg_match( '/\bAS\s+\w+\s+INNER\s+JOIN\b/i', $sql ) ) {
+			return count( $this->joined( $sql ) );
+		}
+
 		return count( $this->matching( $sql ) );
+	}
+
+	/**
+	 * Runs an `UPDATE` with joins, returning how many rows changed.
+	 *
+	 * Only the shape the migration's menu-item rename uses is modelled, and anything else is
+	 * refused rather than answered, so a statement this cannot read fails loudly instead of
+	 * reporting zero rows.
+	 *
+	 * @param string $sql Statement.
+	 *
+	 * @return int|false Rows changed, or false on a simulated error.
+	 */
+	public function query( $sql ) {
+		if ( ! preg_match( '/^\s*UPDATE\s+(\S+)\s+AS\s+(\w+)\s.*?\bSET\s+(\w+)\.(\w+)\s*=\s*\'([^\']*)\'\s+WHERE\b/is', $sql, $set ) ) {
+			throw new RuntimeException( 'Unsupported statement: ' . $sql );
+		}
+
+		if ( $set[2] !== $set[3] ) {
+			throw new RuntimeException( 'Unsupported statement, SET names another alias: ' . $sql );
+		}
+
+		if ( '' !== $this->fail_updates_on && $this->fail_updates_on === $set[1] ) {
+			$this->last_error = self::SIMULATED_ERROR . ' on ' . $set[1];
+
+			return false;
+		}
+
+		$this->last_error = '';
+
+		$rows    = &$this->writable( $set[1] );
+		$changed = 0;
+
+		foreach ( array_keys( $this->joined( $sql ) ) as $id ) {
+			if ( (string) $rows[ $id ][ $set[4] ] !== $set[5] ) {
+				$rows[ $id ][ $set[4] ] = $set[5];
+				$changed++;
+			}
+		}
+
+		return $changed;
+	}
+
+	/**
+	 * Returns the rows of a statement's first table that its joins and conditions select.
+	 *
+	 * Every condition the statement states is applied and nothing else is assumed, so a query
+	 * that forgot to restrict a column matches the rows that restriction would have kept out.
+	 * Only `alias.column = 'literal'` conditions joined by `AND`, and `INNER JOIN ... ON
+	 * alias.column = alias.column`, are understood; anything else is refused.
+	 *
+	 * @param string $sql Statement.
+	 *
+	 * @return array Matching rows of the first table, keyed by ID.
+	 */
+	private function joined( $sql ) {
+		if ( ! preg_match( '/(?:UPDATE|FROM)\s+(\S+)\s+AS\s+(\w+)/i', $sql, $base ) ) {
+			throw new RuntimeException( 'Unsupported query: ' . $sql );
+		}
+
+		preg_match_all( '/INNER\s+JOIN\s+(\S+)\s+AS\s+(\w+)\s+ON\s+(\w+)\.(\w+)\s*=\s*(\w+)\.(\w+)/i', $sql, $joins, PREG_SET_ORDER );
+
+		$where      = preg_split( '/\bWHERE\b/i', $sql );
+		$conditions = array();
+
+		if ( 2 !== count( $where ) ) {
+			throw new RuntimeException( 'Unsupported query, no single WHERE: ' . $sql );
+		}
+
+		foreach ( preg_split( '/\bAND\b/i', $where[1] ) as $part ) {
+			if ( ! preg_match( '/^\s*(\w+)\.(\w+)\s*=\s*\'([^\']*)\'\s*$/', $part, $condition ) ) {
+				throw new RuntimeException( 'Unsupported condition: ' . $part );
+			}
+
+			$conditions[ $condition[1] ][] = array( $condition[2], $condition[3] );
+		}
+
+		$tables = array( $base[2] => $base[1] );
+
+		foreach ( $joins as $join ) {
+			$tables[ $join[2] ] = $join[1];
+		}
+
+		$holds = function ( $alias, $id, $row ) use ( $conditions ) {
+			foreach ( $conditions[ $alias ] ?? array() as $condition ) {
+				if ( (string) $this->column( $id, $row, $condition[0] ) !== $condition[1] ) {
+					return false;
+				}
+			}
+
+			return true;
+		};
+
+		$matched = array();
+
+		foreach ( $this->readable( $base[1] ) as $id => $row ) {
+			if ( ! $holds( $base[2], $id, $row ) ) {
+				continue;
+			}
+
+			$bound = array( $base[2] => array( $id, $row ) );
+
+			foreach ( $joins as $join ) {
+				// The ON clause names the joined alias on one side and a bound one on the other.
+				list( , , $alias, $left_alias, $left_column, $right_alias, $right_column ) = $join;
+
+				if ( $alias === $left_alias ) {
+					list( $own_column, $other_alias, $other_column ) = array( $left_column, $right_alias, $right_column );
+				} else {
+					list( $own_column, $other_alias, $other_column ) = array( $right_column, $left_alias, $left_column );
+				}
+
+				if ( ! isset( $bound[ $other_alias ] ) ) {
+					throw new RuntimeException( 'Unsupported join order: ' . $sql );
+				}
+
+				$wanted = (string) $this->column( $bound[ $other_alias ][0], $bound[ $other_alias ][1], $other_column );
+				$found  = false;
+
+				foreach ( $this->readable( $tables[ $alias ] ) as $join_id => $join_row ) {
+					if ( (string) $this->column( $join_id, $join_row, $own_column ) === $wanted && $holds( $alias, $join_id, $join_row ) ) {
+						$bound[ $alias ] = array( $join_id, $join_row );
+						$found           = true;
+
+						break;
+					}
+				}
+
+				if ( ! $found ) {
+					continue 2;
+				}
+			}
+
+			$matched[ $id ] = $row;
+		}
+
+		return $matched;
+	}
+
+	/**
+	 * Reads one column of a row, answering the primary key from the row's ID.
+	 *
+	 * @param int    $id     Row ID.
+	 * @param array  $row    Row.
+	 * @param string $column Column name.
+	 *
+	 * @return mixed The value, or null when the row has no such column.
+	 */
+	private function column( $id, array $row, $column ) {
+		if ( 'ID' === $column || 'meta_id' === $column ) {
+			return $id;
+		}
+
+		return $row[ $column ] ?? null;
+	}
+
+	/**
+	 * Returns the rows a joined query reads from one table.
+	 *
+	 * Post meta here is `$meta_rows` only: the gallery and album records carry no `meta_value`
+	 * column in this stub, so they could never satisfy a condition on it.
+	 *
+	 * @param string $table Table name.
+	 *
+	 * @return array Rows keyed by ID.
+	 */
+	private function readable( $table ) {
+		return $this->writable( $table );
+	}
+
+	/**
+	 * Returns a reference to the rows a joined query reads and a joined update writes.
+	 *
+	 * @param string $table Table name.
+	 *
+	 * @return array Reference to the rows.
+	 */
+	private function &writable( $table ) {
+		if ( $this->postmeta === $table ) {
+			return Lichtbild_Test_Site::$instance->meta_rows;
+		}
+
+		return $this->table( $table );
 	}
 
 	/**
@@ -2080,12 +2293,57 @@ function wp_safe_redirect( $location ) {
 class Lichtbild_Test_Halt extends RuntimeException {}
 
 /**
- * Verifies an admin nonce; accepts whatever the fixture is set to expect.
+ * Verifies an admin nonce, and stops the request when it does not verify.
  *
- * @return bool Always true.
+ * This answered true unconditionally, which models a WordPress in which the nonce on the
+ * migrate and rollback actions cannot be wrong: deleting the call from the handler left every
+ * check green. It now reads `$_REQUEST['_wpnonce']` as core does and halts with `die:403` on a
+ * mismatch, so a request has to carry the nonce for the action it names.
+ *
+ * @param string|int $action    Nonce action.
+ * @param string     $query_arg Request key carrying the nonce.
+ *
+ * @return bool True when the nonce verified.
  */
-function check_admin_referer() {
+function check_admin_referer( $action = -1, $query_arg = '_wpnonce' ) {
+	$nonce = isset( $_REQUEST[ $query_arg ] ) ? $_REQUEST[ $query_arg ] : '';
+
+	if ( ! wp_verify_nonce( $nonce, $action ) ) {
+		wp_die( -1, '', array( 'response' => 403 ) );
+	}
+
 	return true;
+}
+
+/**
+ * Counts the posts of one type by status, from the rows.
+ *
+ * @param string $type Post type.
+ *
+ * @return object Counts keyed by status.
+ */
+function wp_count_posts( $type = 'post' ) {
+	$counts = array();
+
+	foreach ( Lichtbild_Test_Site::$instance->posts as $row ) {
+		if ( ( $row['post_type'] ?? '' ) === $type ) {
+			$status            = $row['post_status'] ?? 'publish';
+			$counts[ $status ] = ( $counts[ $status ] ?? 0 ) + 1;
+		}
+	}
+
+	return (object) $counts;
+}
+
+/**
+ * Prints the hidden fields of a settings form.
+ *
+ * @param string $group Settings group.
+ *
+ * @return void
+ */
+function settings_fields( $group ) {
+	echo '<input type="hidden" name="option_page" value="' . esc_attr( $group ) . '" />';
 }
 
 /**

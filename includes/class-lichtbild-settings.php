@@ -62,8 +62,8 @@ class Lichtbild_Settings {
 	 * Whether `initialise()` has run on this instance.
 	 *
 	 * Per request, not per site. The option it writes is the durable answer, but an un-migrated
-	 * Envira site has no schema option -- nothing writes `1`, and the migration is what writes
-	 * `2` -- so without this every predicate call re-asked `has_owned_content()`: measured at 17
+	 * Envira site has no schema option -- only a migration or a rollback writes one -- so
+	 * without this every predicate call re-asked `has_owned_content()`: measured at 17
 	 * uncached `COUNT(*)` queries on `wp_posts` for one minimal request, in the configuration
 	 * the plugin documents as "install beside Envira and change nothing".
 	 *
@@ -204,7 +204,10 @@ class Lichtbild_Settings {
 		 * Only when the schema has never been set, which is the same guard the write below
 		 * uses: a site sitting deliberately at 1 while its owner prepares to migrate must not be
 		 * overruled, and a half-finished migration has the option set and is handled by the
-		 * mixed-state machinery instead.
+		 * mixed-state machinery instead. That last holds for a FIRST migration only because
+		 * `Lichtbild_Migration::migrate()` writes `1` before its first rename; without that write
+		 * an interrupted first migration arrives here with no option and owned rows, and would be
+		 * declared finished.
 		 */
 		if ( null === $schema && $this->has_owned_content() ) {
 			update_option( self::OPTION_SCHEMA, self::SCHEMA_MIGRATED );
@@ -480,6 +483,10 @@ class Lichtbild_Settings {
 		$mode     = $this->takeover();
 		$active   = $this->envira_is_active();
 		$migrated = $this->has_migrated();
+		// The takeover choice decides who answers `[envira-gallery]`, which a site with no Envira
+		// history does not register (`claims_envira_shortcodes()`), so the row and the Envira
+		// status line above it describe a plugin that site has never had.
+		$envira   = $this->continues_envira();
 		$counts   = wp_count_posts( Lichtbild_Post_Types::gallery_type( $this ) );
 		$total    = 0;
 
@@ -501,13 +508,14 @@ class Lichtbild_Settings {
 					(int) $total
 				);
 				?>
-				<?php if ( $active ) : ?>
+				<?php if ( $envira && $active ) : ?>
 					<strong><?php esc_html_e( 'Envira Gallery is currently active.', 'lichtbild-gallery' ); ?></strong>
-				<?php else : ?>
+				<?php elseif ( $envira ) : ?>
 					<strong><?php esc_html_e( 'Envira Gallery is not active.', 'lichtbild-gallery' ); ?></strong>
 				<?php endif; ?>
 			</p>
 
+			<?php if ( $envira ) : ?>
 			<form action="options.php" method="post">
 				<?php settings_fields( 'lichtbild' ); ?>
 
@@ -545,6 +553,7 @@ class Lichtbild_Settings {
 
 				<?php submit_button(); ?>
 			</form>
+			<?php endif; ?>
 
 			<?php
 			if ( null !== $this->migration_screen ) {
@@ -555,7 +564,11 @@ class Lichtbild_Settings {
 			<h2><?php esc_html_e( 'Shortcodes', 'lichtbild-gallery' ); ?></h2>
 			<p>
 				<code>[lichtbild-gallery id="123"]</code>
-				<?php esc_html_e( 'renders a gallery, and always uses Lichtbild regardless of the setting above.', 'lichtbild-gallery' ); ?>
+				<?php if ( $envira ) : ?>
+					<?php esc_html_e( 'renders a gallery, and always uses Lichtbild regardless of the setting above.', 'lichtbild-gallery' ); ?>
+				<?php else : ?>
+					<?php esc_html_e( 'renders a gallery.', 'lichtbild-gallery' ); ?>
+				<?php endif; ?>
 			</p>
 			<p>
 				<code>[lichtbild-album id="123"]</code>

@@ -60,7 +60,8 @@ with tempfile.TemporaryDirectory(prefix="lichtbild-tooling-") as scratch:
     # Shaped like the shared policy: .NET regexes, a word-boundary entry among them, and a
     # second list for commit messages anchored to the start of a trailer line.
     policy.write_text(
-        "$ForbiddenPatterns = @(\n    'PRIVATE_FIXTURE_MARKER',\n    '\\bBOUNDED\\s?TOKEN\\b'\n)\n"
+        "$ForbiddenPatterns = @(\n    'PRIVATE_FIXTURE_MARKER',\n    '\\bBOUNDED\\s?TOKEN\\b',\n"
+        "    'corp-fixture\\.test'\n)\n"
         "$ForbiddenCommitMessagePatterns = @(\n    '^[ \\t]*Fixture-Agent:.*\\b(robot)\\b'\n)\n"
         "$AllowedFiles = @(\n    'allowed.txt'\n)\n", encoding="utf-8")
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), SKIP_AGENT_MEMORY_AUDIT="0")
@@ -68,13 +69,14 @@ with tempfile.TemporaryDirectory(prefix="lichtbild-tooling-") as scratch:
     clean = commit(repo)
     zeros = "0" * 40
 
-    def hook(oid, remote, expected, label):
+    def hook(oid, remote, expected, label, ref="refs/heads/test"):
         result = run([BASH, str(ROOT / ".githooks/pre-push")], repo, env=env,
-                     input=f"refs/heads/test {oid} refs/heads/test {remote}\n", success=False)
+                     input=f"{ref} {oid} {ref} {remote}\n", success=False)
         assert (result.returncode == 0) == expected, (label, result.stdout, result.stderr)
-        for value in ("PRIVATE_FIXTURE_MARKER", "BOUNDED TOKEN", "robot"):
+        for value in ("PRIVATE_FIXTURE_MARKER", "BOUNDED TOKEN", "robot", "corp-fixture"):
             assert value not in result.stdout + result.stderr, ("hook leaked a value", label)
         print("[OK] " + label, flush=True)
+        return result
 
     hook(clean, zeros, True, "new clean ref passes")
     (repo / "secret.txt").write_text("PRIVATE_FIXTURE_MARKER\n", encoding="utf-8")
@@ -108,6 +110,55 @@ with tempfile.TemporaryDirectory(prefix="lichtbild-tooling-") as scratch:
     policy.write_text(saved.replace("$ForbiddenCommitMessagePatterns", "$Renamed"), encoding="utf-8")
     hook(prose, trailer, False, "an unreadable message policy fails closed")
     policy.write_text(saved, encoding="utf-8")
+
+    # Identities are headers, not tree content: a commit from a clone with no repo-local
+    # identity carries the machine's default address in an otherwise clean commit.
+    def commit_as(name, email, *, committer=None, message="Fixture"):
+        who = {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email,
+               "GIT_COMMITTER_NAME": (committer or (name, email))[0],
+               "GIT_COMMITTER_EMAIL": (committer or (name, email))[1]}
+        run(["git", "commit", "--quiet", "--allow-empty", "-m", message], repo, env=dict(os.environ, **who))
+        return git(repo, "rev-parse", "HEAD")
+
+    authored = commit_as("Dev", "dev@corp-fixture.test")
+    result = hook(authored, prose, False, "a commit authored with a forbidden address is blocked")
+    assert authored in result.stdout, ("the refused commit is named", result.stdout)
+    git(repo, "switch", "--detach", prose)
+    committed = commit_as("Dev", "dev@example.test", committer=("Dev", "dev@corp-fixture.test"))
+    result = hook(committed, prose, False, "a forbidden committer address is blocked")
+    assert committed in result.stdout, ("the refused commit is named", result.stdout)
+    git(repo, "switch", "--detach", prose)
+    named = commit_as("PRIVATE_FIXTURE_MARKER", "dev@example.test")
+    hook(named, prose, False, "a forbidden author name is blocked")
+    git(repo, "switch", "--detach", prose)
+    hook(commit_as("Dev", "dev@example.test"), prose, True, "a clean author and committer pass")
+    # A history of its own, so a new ref's full scan meets no earlier fixture.
+    git(repo, "switch", "--quiet", "--orphan", "fresh")
+    commit_as("Dev", "dev@example.test")
+    tip = commit_as("Dev", "dev@example.test")
+    hook(tip, zeros, True, "a clean full history passes as a new ref")
+
+    # An annotated tag is its own object: its tagger and message are published with it.
+    def tag(name, message, tagger=("Fixture", "fixture@example.test")):
+        run(["git", "tag", "-a", name, "-m", message, tip], repo,
+            env=dict(os.environ, GIT_COMMITTER_NAME=tagger[0], GIT_COMMITTER_EMAIL=tagger[1]))
+        return git(repo, "rev-parse", f"refs/tags/{name}")
+
+    clean_tag = tag("v-clean", "Release")
+    hook(clean_tag, zeros, True, "a clean annotated tag passes", ref="refs/tags/v-clean")
+    tagged_by = tag("v-tagger", "Release", tagger=("Dev", "dev@corp-fixture.test"))
+    result = hook(tagged_by, zeros, False, "a forbidden tagger is blocked", ref="refs/tags/v-tagger")
+    assert tagged_by in result.stdout, ("the refused tag is named", result.stdout)
+    worded = tag("v-message", "Release\n\nBuilt for PRIVATE_FIXTURE_MARKER.\n")
+    result = hook(worded, zeros, False, "forbidden content in a tag message is blocked",
+                  ref="refs/tags/v-message")
+    assert worded in result.stdout, ("the refused tag is named", result.stdout)
+    trailered = tag("v-trailer", "Release\n\nFixture-Agent: a robot\n")
+    hook(trailered, zeros, False, "a forbidden trailer in a tag message is blocked", ref="refs/tags/v-trailer")
+    run(["git", "tag", "-a", "v-nested", "-m", "Wrapper", tagged_by], repo)
+    nested = git(repo, "rev-parse", "refs/tags/v-nested")
+    result = hook(nested, zeros, False, "a tag of a forbidden tag is blocked", ref="refs/tags/v-nested")
+    assert tagged_by in result.stdout, ("the inner tag is named", result.stdout)
 
     package = base / "package"
     init(package)

@@ -20,6 +20,14 @@ defined( 'ABSPATH' ) || exit;
 class Lichtbild_Renderer {
 
 	/**
+	 * Viewport width, in pixels, past which a column grid's `sizes` hint stops growing.
+	 *
+	 * Wider than any content column a theme ordinarily gives a gallery, so a full-width layout
+	 * up to this width is still covered; beyond it the hint is a fixed share of this.
+	 */
+	const WIDEST_GRID = 1600;
+
+	/**
 	 * Asset manager, told which features a rendered gallery needs.
 	 *
 	 * @var Lichtbild_Assets
@@ -235,10 +243,7 @@ class Lichtbild_Renderer {
 
 			if ( '' !== $srcset ) {
 				$img['srcset'] = $srcset;
-				$img['sizes']  = sprintf(
-					'(max-width: 600px) 100vw, %dpx',
-					max( 200, (int) round( $gallery->row_height() * $aspect ) )
-				);
+				$img['sizes']  = $this->sizes( $gallery, $aspect );
 			}
 
 			list( $width, $height ) = $item->dimensions();
@@ -261,6 +266,57 @@ class Lichtbild_Renderer {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Returns the `sizes` hint for one grid image: how wide the browser should expect it drawn.
+	 *
+	 * The browser picks a derivative from `srcset` by this number before layout, so a hint below
+	 * the real tile width means an upscaled, soft image, and one above it means a larger file.
+	 * The second is the cheaper error, and both answers below lean that way.
+	 *
+	 * - **Columns:** a tile is the container divided by the column count, and row height plays no
+	 *   part. The breakpoints are the ones `assets/css/lichtbild.css` caps the count at -- two
+	 *   columns at most up to 480px, three up to 700px -- and the container is taken as the whole
+	 *   viewport, which is never smaller than it. Past `WIDEST_GRID` the hint stops growing.
+	 * - **Justified:** a tile starts at `row_height * aspect` and `flex-grow` stretches it to fill
+	 *   the row, so the basis is a floor rather than a width. Twice the basis covers the stretch
+	 *   of all but a nearly empty last row.
+	 *
+	 * @param Lichtbild_Gallery $gallery Gallery being rendered.
+	 * @param float             $aspect  Width over height of the image.
+	 *
+	 * @return string The `sizes` attribute value.
+	 */
+	private function sizes( Lichtbild_Gallery $gallery, $aspect ) {
+		if ( ! $gallery->is_justified() ) {
+			$columns = $gallery->columns();
+
+			return sprintf(
+				'(max-width: 480px) %1$s, (max-width: 700px) %2$s, (max-width: %3$dpx) %4$s, %5$dpx',
+				self::viewport_share( min( $columns, 2 ) ),
+				self::viewport_share( min( $columns, 3 ) ),
+				self::WIDEST_GRID,
+				self::viewport_share( $columns ),
+				(int) ceil( self::WIDEST_GRID / $columns )
+			);
+		}
+
+		return sprintf(
+			'(max-width: 600px) 100vw, %dpx',
+			max( 200, (int) round( 2 * $gallery->row_height() * $aspect ) )
+		);
+	}
+
+	/**
+	 * Returns one column's share of the viewport as a `sizes` length.
+	 *
+	 * @param int $columns Columns the width is divided between.
+	 *
+	 * @return string A length such as `100vw` or `calc(100vw / 3)`.
+	 */
+	private static function viewport_share( $columns ) {
+		return 1 === $columns ? '100vw' : sprintf( 'calc(100vw / %d)', $columns );
 	}
 
 	/**
@@ -468,7 +524,9 @@ class Lichtbild_Renderer {
 	private function client_config( Lichtbild_Gallery $gallery, $page = 1 ) {
 		return array(
 			'id'         => $gallery->id(),
-			'page'       => (int) $page,
+			// Clamped as `page_items()` and `pagination()` clamp it, so the script's idea of the
+			// current page is the page the grid shows rather than the one the URL asked for.
+			'page'       => max( 1, min( (int) $page, $gallery->page_count() ) ),
 			'keyboard'   => $gallery->has_keyboard(),
 			'exif'       => $gallery->has_exif(),
 			'social'     => $gallery->has_social(),

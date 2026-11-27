@@ -819,7 +819,7 @@ bash tests/php-matrix.sh                                # 8.2 8.3 8.4 8.5, all c
 bash tests/php-matrix.sh tests/fixture-synthetic.json   # the same, with no database
 ```
 
-**The live site runs PHP 8.2.30; the development machine ships 8.5.** Every result before that script existed
+**Production runs the 8.2 floor; the development machine ships 8.5.** Every result before that script existed
 was measured on an interpreter the site does not have — not wrong, but answering a question
 nobody asked, the same family of mistake as quoting a debug-build benchmark. The suite is a
 plain PHP program with no WordPress and no database, so running it across versions costs
@@ -2688,3 +2688,60 @@ added in 26.9.0) was unobservable; it now evaluates the query's `LIKE` patterns,
   wrap `var(--lichtbild-row)` was the default 150 and `min()` there would still have capped every
   gallery at 110. A custom property's `var()` resolves where it is declared, not where it is used.
   It is declared on the item now, and `tests/layout-test.py` has a 60px case.
+
+## WordPress 7.2 compatibility, checked against 7.2-RC3 (2026-11-27)
+
+- **A release candidate needs one extra step.** `devenv.sh fresh` installs the latest stable
+  (7.1.5 that day), so core was moved with `fresh wp core update --version=7.2-RC3 --force` and
+  `fresh wp core update-db`, then `fresh start` and `fresh test`: 37 of 37 checks with the
+  published 26.11.0 under PHP 8.2.35. The RC zips are `wordpress.org/wordpress-<ver>.zip`; probe
+  with `curl -I` for the highest one answering 200.
+- **The client-side media processing in 7.2 does not take EXIF away.** `Lichtbild_Exif` reads only
+  `image_meta`, and the dev note does not say whether the browser path fills it, so it was read in
+  the RC3 code: the browser still uploads the original, `create_item()` still calls
+  `wp_generate_attachment_metadata()` on it, and that still calls `wp_read_image_metadata()`.
+  `generate_sub_sizes=false` only empties the server's size list and turns off EXIF rotation and
+  big-image scaling. The fresh-install checks upload through wp-cli, the server path, so they
+  cannot see this; the reading is the evidence.
+- **Nothing else in the 7.2 notes touches this code.** The deprecated components (`Animate`,
+  `Divider`, `Elevation`, `ResponsiveWrapper`, `Scrollable`, `Surface`, `Tip`, `ZStack`) are not
+  used; `blocks.js` uses `SelectControl`, `Notice`, `TextControl`, `Button`, `Placeholder`,
+  `PanelBody` and `ExternalLink`, and no `__experimentalGroup`. The jQuery in the two editors is
+  `$(fn)`, `.on()` and plain DOM methods. `menu_icon => 'dashicons-format-gallery'` still renders,
+  and no CSS here targets the dashicon class. None of the PHP 8.6 patterns occur:
+  `spl_object_hash`, negative-size `imagecopyresampled`, userspace stream wrappers, `font/sfnt`.
+
+## The fourth review, and the two renamed-name consumers nobody had counted (2026-11-27)
+
+A codebase review at 26.11.0, no Blockers and eleven Warnings, fixed before the next release.
+The full report stays out of git, in `docs/reviews/`. What is worth keeping:
+
+- **Classic menu items key off the post type name too.** A `nav_menu_item` stores what it links to
+  in `_menu_item_object`, and `wp_setup_nav_menu_item()` marks an item whose name is no longer
+  registered `_invalid`, which drops it from the menu with no message. Measured on 7.2-RC3: one
+  gallery item listed, 0 after its object was set to an unregistered name, 1 again on restore.
+  So every migration since 26.8 hid every classic-menu link to a gallery, album or tag archive.
+  The fix renames the meta in both directions with one joined `UPDATE`, which was run on MariaDB
+  10.11 against a real menu item and a taxonomy decoy carrying the same word, because the stub
+  evaluator that tests it is this repository's own model of SQL. This is the Yoast lesson a
+  second time: ask what else keys off the names, and list the consumers in core, not only in
+  plugins.
+- **"The option is absent" was read as one state and was two.** `Settings::initialise()` takes
+  "no schema option, rows under Lichtbild's types" for a reinstall over migrated content. A first
+  migration that died after its renames and before `set_schema()` produced exactly that, and was
+  declared finished without the standalone setting or the Yoast keys. Both existing interrupted-
+  migration tests started from a site already holding `1`, so the state could not arise in
+  them. `migrate()` now records `1` before the first rename, and the test interrupts a real
+  `migrate()` with a halting stub rather than building the end state by hand, which could not
+  have exercised a fix that lives inside `migrate()`.
+- **A guard added to the data layer is not added to the screens.** 26.8.17 to 26.8.21 taught the
+  model about sites with no Envira history, and no render method ever asked `continues_envira()`,
+  so every directory install saw an Envira rollback button the handler always refused. Grep the
+  predicate's callers after adding one.
+- **A held-item exemption fixed in one editor and not its twin.** The gallery editor kept images
+  it already holds from 26.10.0; the album editor still dropped members the saver could not edit.
+  The same review found the gallery editor's deleted-attachment exemption also admitted IDs that
+  did not exist yet, which reserves another user's next upload.
+- **`check_admin_referer()` in the stubs returned true.** Deleting the nonce call on the migrate
+  and rollback handlers left every check green until the stub verified the nonce. Same shape as
+  the 26.8.19 AJAX lesson, one function over.

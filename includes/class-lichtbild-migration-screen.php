@@ -200,6 +200,17 @@ class Lichtbild_Migration_Screen {
 
 		echo '<h2>' . esc_html__( 'Storage', 'lichtbild-gallery' ) . '</h2>';
 
+		// A site with no Envira history has nothing to migrate from and nothing to roll back to,
+		// and `rollback()` refuses there. So it is shown neither action and no Envira copy: a
+		// button that can only fail, on the first screen every fresh install sees, is markup
+		// contradicting the handler. Before the mixed check, because rows under Envira's names on
+		// such a site were put there by Envira, not left by a migration of ours.
+		if ( ! $this->settings->continues_envira() ) {
+			$this->render_own_storage( $plan );
+
+			return;
+		}
+
 		// A mixed state is reported before anything else and always offers the rollback, even
 		// when the schema option says the site was never migrated. That combination is exactly
 		// what an interrupted migration leaves behind, and gating the button on the option
@@ -314,6 +325,18 @@ class Lichtbild_Migration_Screen {
 				isset( $result['seo_keys'] ) ? (int) $result['seo_keys'] : 0
 			);
 
+		// Both directions move menu links, and a count nothing prints is the silence the comment
+		// above describes. Only when there were any, because most sites have no classic menu.
+		$menu_items = isset( $result['menu_items'] ) ? (int) $result['menu_items'] : 0;
+
+		if ( $menu_items > 0 ) {
+			$message .= ' ' . sprintf(
+				/* translators: %d: number of navigation menu items. */
+				_n( '%d menu link was moved along with the rename.', '%d menu links were moved along with the rename.', $menu_items, 'lichtbild-gallery' ),
+				$menu_items
+			);
+		}
+
 		echo '<div class="notice notice-success"><p>' . esc_html( $message ) . '</p></div>';
 
 		// Beside the success notice rather than instead of it, because both are true: the rows
@@ -383,6 +406,17 @@ class Lichtbild_Migration_Screen {
 				);
 				?>
 			</li>
+			<?php if ( (int) $plan['menu_items'] > 0 ) : ?>
+				<li>
+					<?php
+					printf(
+						/* translators: %d: number of navigation menu items. */
+						esc_html( _n( 'Points %d menu link at the new names, so navigation menus keep it.', 'Points %d menu links at the new names, so navigation menus keep them.', (int) $plan['menu_items'], 'lichtbild-gallery' ) ),
+						(int) $plan['menu_items']
+					);
+					?>
+				</li>
+			<?php endif; ?>
 			<li><?php esc_html_e( 'Keeps every URL exactly as it is. /envira/, /envira_album/ and /envira-tag/ continue to work and are still canonical.', 'lichtbild-gallery' ); ?></li>
 			<li><?php esc_html_e( 'Leaves Envira\'s own records untouched, so this can be reversed from this screen.', 'lichtbild-gallery' ); ?></li>
 		</ul>
@@ -429,6 +463,29 @@ class Lichtbild_Migration_Screen {
 			);
 			?>
 		</form>
+		<?php
+	}
+
+	/**
+	 * Renders the storage line of a site that has only ever used Lichtbild's own storage.
+	 *
+	 * @param array $plan Output of `Lichtbild_Migration::plan()`.
+	 *
+	 * @return void
+	 */
+	private function render_own_storage( array $plan ) {
+		?>
+		<p>
+			<?php
+			printf(
+				/* translators: 1: galleries, 2: albums, 3: image tags. */
+				esc_html__( '%1$d galleries, %2$d albums and %3$d image tags are stored under Lichtbild\'s own types.', 'lichtbild-gallery' ),
+				(int) $plan['galleries'],
+				(int) $plan['albums'],
+				(int) $plan['terms']
+			);
+			?>
+		</p>
 		<?php
 	}
 

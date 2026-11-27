@@ -311,6 +311,18 @@ foreach ( $admin as $what => $url ) {
 		"admin: $what is not a login redirect",
 		false === strpos( $body, 'id="loginform"' ) && false !== strpos( $body, 'wp-admin' )
 	);
+
+	// A site with no Envira past is shown nothing about Envira: no status line, no takeover
+	// choice for a shortcode it does not register, and no rollback the handler would refuse.
+	if ( 'settings page' === $what ) {
+		out( 'admin: settings page offers no rollback', false === strpos( $body, 'value="lichtbild_rollback"' ) );
+		out( 'admin: settings page has no takeover field', false === strpos( $body, 'name="lichtbild_takeover"' ) );
+		out( 'admin: settings page does not mention Envira', false === strpos( $body, 'Envira' ) );
+	}
+
+	if ( 'gallery editor' === $what ) {
+		out( 'admin: gallery editor does not offer the Envira shortcode', false === strpos( $body, 'The Envira shortcode' ) );
+	}
 }
 
 // ---------------------------------------------------------------- nothing in the error log

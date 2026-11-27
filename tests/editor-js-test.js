@@ -51,14 +51,14 @@ vm.runInNewContext( fs.readFileSync( path.join( __dirname, '../assets/js/editor.
 rows[0].tags.value = 'edited';
 events[ '.lichtbild-editor__tags' ].call( rows[0].tags );
 assert.equal( rows[1].tags.value, 'edited', 'tag edits update another occurrence' );
-assert.equal( rows[2].tags.value, 'other' );
+assert.equal( rows[2].tags.value, 'other', 'a tag edit leaves the rows of another image alone' );
 rows.reverse();
 rows[1].tags.value = 'after reorder';
 events[ '.lichtbild-editor__tags' ].call( rows[1].tags );
-assert.equal( rows[2].tags.value, 'after reorder' );
+assert.equal( rows[2].tags.value, 'after reorder', 'tag edits still reach the other occurrence after a reorder' );
 // The add button's direct click handler opens the actual picker path.
 const click = Object.values( events ).find( fn => typeof fn === 'function' && fn.name === 'openPicker' );
-assert.ok( click );
+assert.ok( click, 'the add button has an openPicker click handler' );
 click();
 selection();
 assert.equal( rows.at( -1 ).tags.value, 'after reorder', 'new occurrence inherits unsaved tags' );

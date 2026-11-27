@@ -27,8 +27,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Oldest first, so a floor that has moved shows up as the first red row. 8.2 is what
-        # `Requires PHP` names and what timo-stein.com runs; the rest are portability.
+        # Oldest first, so a floor that has moved shows up as the first red row. 8.2 is the
+        # floor `Requires PHP` names and the production minor; the rest are portability.
         php: ['8.2', '8.3', '8.4', '8.5']
 
     steps:
@@ -186,7 +186,7 @@ jobs:
         run: php tests/mutations.php --fixture=tests/fixture-synthetic.json
 
       - name: Mutate the new creation and metadata guards
-        # These focused tests use different report formats from render-test.php, so their seven
+        # These focused tests use different report formats from render-test.php, so their
         # guard mutations run through the small companion harness built for those paths.
         run: php tests/feature-mutations.php
 

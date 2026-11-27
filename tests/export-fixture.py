@@ -9,8 +9,8 @@ Reads connection details from tests/.db.json (gitignored), which looks like:
 
 Those values live in the site's wp-config.php, with one exception that will otherwise waste
 an afternoon: "host" is NOT wp-config.php's DB_HOST. That says "localhost", which is true
-from the web server and useless from here. The database is reachable from outside on the
-hosting account's own name, so "host" has to be set to that; DB_HOST is ignored if present. The output, tests/fixture.json, holds the
+from the web server and useless from here. Set "host" to the hosting account's own name;
+DB_HOST is ignored if present. The output, tests/fixture.json, holds the
 site's own gallery content and is gitignored for that reason — regenerate it rather than
 sharing it.
 

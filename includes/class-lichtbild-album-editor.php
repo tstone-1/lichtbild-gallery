@@ -252,13 +252,13 @@ class Lichtbild_Album_Editor extends Lichtbild_Metabox_Editor {
 		$cover_id   = isset( $item['cover_id'] ) ? (int) $item['cover_id'] : 0;
 		$caption    = isset( $item['caption'] ) ? (string) $item['caption'] : '';
 		$name       = 'lichtbild_album_items[' . $key . ']';
-		// A member stored before 26.8.25 can still name a gallery this person cannot edit, and
-		// the save path dropping it is no help until the album is next saved. Resolving nothing
-		// renders the row as an empty placeholder, which is what an unresolvable member already
-		// looks like -- so the leak closes without inventing a new state for the screen.
-		$gallery    = $gallery_id > 0 && current_user_can( 'edit_post', $gallery_id )
-			? $this->repository->gallery( $gallery_id )
-			: null;
+		// A stored member can name a gallery this person cannot edit -- one added before 26.8.25,
+		// or by somebody who could. Resolving nothing renders the row as a placeholder with no
+		// title and no cover, so nothing of the gallery leaks, and the save keeps it as stored.
+		$denied     = $gallery_id > 0 && ! current_user_can( 'edit_post', $gallery_id );
+		// One decision for the whole row: the title, the cover thumbnail and the cover choices all
+		// come from `$gallery`, so refusing it here is what keeps every one of them out.
+		$gallery    = $gallery_id > 0 && ! $denied ? $this->repository->gallery( $gallery_id ) : null;
 		$title      = null === $gallery ? '' : $gallery->title();
 		$thumb      = $this->cover_thumb( $gallery, $cover_id );
 		$edit       = get_edit_post_link( $gallery_id );
@@ -279,7 +279,18 @@ class Lichtbild_Album_Editor extends Lichtbild_Metabox_Editor {
 
 		echo '<p class="lichtbild-editor__name">';
 
-		if ( null === $gallery ) {
+		if ( $denied ) {
+			// Named by ID only: the title and cover are the gallery's, and this person may not
+			// see them. The save keeps the stored member, so the row says that rather than
+			// calling it missing.
+			echo '<strong>' . esc_html(
+				sprintf(
+					/* translators: %d: gallery post ID. */
+					__( 'You cannot edit gallery %d; it stays in this album.', 'lichtbild-gallery' ),
+					$gallery_id
+				)
+			) . '</strong>';
+		} elseif ( null === $gallery ) {
 			// Not an error state to recover from silently: the row names something that is not a
 			// gallery, so saving will drop it, and the screen says so rather than letting it
 			// disappear without explanation.
@@ -538,6 +549,25 @@ class Lichtbild_Album_Editor extends Lichtbild_Metabox_Editor {
 	private function collect_items( array $submitted, $order, $post_id ) {
 		$items = array();
 
+		// The members this album already holds, as stored. The `edit_post` check below exists to
+		// stop a submission adding a gallery the person saving cannot edit; a member already in
+		// the record was put there by someone who could. Refusing it as well removed it on the
+		// next save by anyone who could not -- an Author saving their own album holding an
+		// Editor's gallery -- which is the twin of what the gallery editor's `$held` map fixed.
+		$held = array();
+
+		foreach ( $this->record( $post_id )['items'] as $stored_item ) {
+			$stored_id = isset( $stored_item['id'] ) ? (int) $stored_item['id'] : 0;
+
+			if ( $stored_id > 0 && ! isset( $held[ $stored_id ] ) ) {
+				$held[ $stored_id ] = array(
+					'id'       => $stored_id,
+					'cover_id' => isset( $stored_item['cover_id'] ) ? (int) $stored_item['cover_id'] : 0,
+					'caption'  => isset( $stored_item['caption'] ) && is_string( $stored_item['caption'] ) ? $stored_item['caption'] : '',
+				);
+			}
+		}
+
 		foreach ( $this->ordered_rows( $submitted, $order ) as $row ) {
 			$gallery_id = isset( $row['id'] ) ? (int) $row['id'] : 0;
 
@@ -549,8 +579,14 @@ class Lichtbild_Album_Editor extends Lichtbild_Metabox_Editor {
 			// checks the album AND the gallery -- and this path simply did not share it.
 			//
 			// Before resolving the row, because `gallery()` reads the record of a post this
-			// person may have no business knowing exists.
+			// person may have no business knowing exists. A member the album already holds stays
+			// where the submission puts it, as it was stored: the cover and caption the screen
+			// could not offer for editing are not taken from the request either.
 			if ( $gallery_id > 0 && ! current_user_can( 'edit_post', $gallery_id ) ) {
+				if ( isset( $held[ $gallery_id ] ) ) {
+					$items[] = $held[ $gallery_id ];
+				}
+
 				continue;
 			}
 

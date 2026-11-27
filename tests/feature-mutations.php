@@ -122,8 +122,8 @@ $mutations = array(
 	array(
 		'id'      => 'FM3',
 		'file'    => 'includes/class-lichtbild-config.php',
-		'find'    => "\t\t\t'live_metadata',\n\t\t\t'lazy_loading',",
-		'replace' => "\t\t\t'lazy_loading',",
+		'find'    => "\t\t\tif ( is_bool( \$default ) ) {",
+		'replace' => "\t\t\tif ( is_bool( \$default ) && 'live_metadata' !== \$key ) {",
 		'test'    => 'live-metadata-test.php',
 		'expect'  => 'a ticked checkbox switches the setting on, as a boolean',
 	),

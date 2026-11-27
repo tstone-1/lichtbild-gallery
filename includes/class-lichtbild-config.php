@@ -270,21 +270,15 @@ class Lichtbild_Config {
 
 		// Absent means unchecked. See the docblock: this is the one place where that is the
 		// right reading, and it is the opposite of what `fill()` does.
-		foreach ( array(
-			'live_metadata',
-			'lazy_loading',
-			'pagination',
-			'pagination_scroll',
-			'lightbox_span_pages',
-			'keyboard',
-			'protection',
-			'exif',
-			'social',
-			'download',
-			'tags',
-			'tags_all_enabled',
-		) as $key ) {
-			$out[ $key ] = ! empty( $input[ $key ] );
+		//
+		// Every boolean the schema defines, read off `defaults()` rather than listed here. A
+		// hand-kept list starts from `$out = $defaults` like everything else, so a boolean added
+		// to the schema and forgotten here would keep its default for ever and no save could
+		// change it.
+		foreach ( $defaults as $key => $default ) {
+			if ( is_bool( $default ) ) {
+				$out[ $key ] = ! empty( $input[ $key ] );
+			}
 		}
 
 		$out['per_page'] = self::bounded( $input, 'per_page', 0, 500, 0 );
@@ -327,7 +321,7 @@ class Lichtbild_Config {
 	 * @return string One of $allowed.
 	 */
 	private static function choice( array $input, $key, array $allowed, $default ) {
-		$value = isset( $input[ $key ] ) ? (string) $input[ $key ] : '';
+		$value = isset( $input[ $key ] ) && is_string( $input[ $key ] ) ? $input[ $key ] : '';
 
 		return in_array( $value, $allowed, true ) ? $value : $default;
 	}
@@ -384,7 +378,9 @@ class Lichtbild_Config {
 	 * @return string Sanitised text.
 	 */
 	private static function text( array $input, $key ) {
-		$value = isset( $input[ $key ] ) ? (string) $input[ $key ] : '';
+		// A string or nothing, as `Lichtbild_Item::text()` reads it: cast, an array submitted under
+		// this name becomes the word "Array" with a warning on the way.
+		$value = isset( $input[ $key ] ) && is_string( $input[ $key ] ) ? $input[ $key ] : '';
 
 		return sanitize_text_field( $value );
 	}

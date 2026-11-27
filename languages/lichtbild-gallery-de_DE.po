@@ -1269,3 +1269,43 @@ msgstr "Die Galerie- oder Albumdaten wurden nicht gespeichert, weil der Server e
 
 msgid "The same image has conflicting tags. Reload the gallery and give each occurrence the same tags. Your images and settings were kept."
 msgstr "Dasselbe Bild hat widersprüchliche Schlagwörter. Laden Sie die Galerie neu und geben Sie jedem Vorkommen dieselben Schlagwörter. Ihre Bilder und Einstellungen wurden beibehalten."
+
+#. translators: %d: gallery post ID.
+#: includes/class-lichtbild-album-editor.php
+#, php-format
+msgid "You cannot edit gallery %d; it stays in this album."
+msgstr "Sie können Galerie %d nicht bearbeiten; sie bleibt in diesem Album."
+
+#. translators: %d: number of navigation menu items.
+#: includes/class-lichtbild-migration-screen.php
+#, php-format
+msgid "%d menu link was moved along with the rename."
+msgid_plural "%d menu links were moved along with the rename."
+msgstr[0] "%d Menülink wurde bei der Umbenennung mitgeführt."
+msgstr[1] "%d Menülinks wurden bei der Umbenennung mitgeführt."
+
+#. translators: %d: number of navigation menu items.
+#: includes/class-lichtbild-migration-screen.php
+#, php-format
+msgid "Points %d menu link at the new names, so navigation menus keep it."
+msgid_plural "Points %d menu links at the new names, so navigation menus keep them."
+msgstr[0] "Richtet %d Menülink auf die neuen Namen aus, damit Navigationsmenüs ihn behalten."
+msgstr[1] "Richtet %d Menülinks auf die neuen Namen aus, damit Navigationsmenüs sie behalten."
+
+#. translators: 1: galleries, 2: albums, 3: image tags.
+#: includes/class-lichtbild-migration-screen.php
+#, php-format
+msgid "%1$d galleries, %2$d albums and %3$d image tags are stored under Lichtbild's own types."
+msgstr "%1$d Galerien, %2$d Alben und %3$d Bild-Schlagwörter liegen unter Lichtbilds eigenen Typen."
+
+#: includes/class-lichtbild-migration.php
+msgid "The migration could not record that it had started, so it was stopped before anything was renamed."
+msgstr "Die Migration konnte nicht vermerken, dass sie begonnen hat, und wurde deshalb angehalten, bevor etwas umbenannt wurde."
+
+#: includes/class-lichtbild-migration.php
+msgid "Some menu links to galleries, albums or image tags could not be moved onto the new names, so navigation menus may be missing them. Check Appearance > Menus."
+msgstr "Einige Menülinks auf Galerien, Alben oder Bild-Schlagwörter konnten nicht auf die neuen Namen umgestellt werden, daher fehlen sie möglicherweise in Navigationsmenüs. Prüfen Sie Design > Menüs."
+
+#: includes/class-lichtbild-settings.php
+msgid "renders a gallery."
+msgstr "gibt eine Galerie aus."

@@ -214,7 +214,7 @@ does still refuse.
 
 ## Testing
 
-There is no WordPress in the loop. `tests/wp-stubs.php` implements the ~25 functions Lichtbild
+There is no WordPress in the loop. `tests/wp-stubs.php` implements the WordPress functions Lichtbild
 calls, backed by a fixture exported from the live database, and `tests/render-test.php`
 renders **every gallery on the site** and asserts the markup.
 
@@ -229,15 +229,14 @@ php tests/make-fixture.php
 php tests/render-test.php tests/fixture-synthetic.json
 ```
 
-268 checks; on the live fixture they cover 51 galleries and 529 rendered items. Each is
-reported with the **population it examined**.
+Each check is reported with the **population it examined**.
 
 That last property needs `Checks::expect()` to be true, and it is worth understanding why.
 A check only exists once an assertion runs, so a conditional area — EXIF, say — does not
 report `0 examined` when it stops matching; it **disappears from the report entirely**,
 which reads as "not applicable" and is indistinguishable from coverage silently lapsing.
 Conditional checks are therefore declared up front, and a declared check that examined
-nothing is reported `[EMPTY]` and counts as failing. Mutation `M20` is the proof: it switches
+nothing is reported `[EMPTY]` and counts as failing. Mutation `B49` is the proof: it switches
 the EXIF area off and four checks go red instead of vanishing.
 
 **Deeper entries — full text in [`docs/lessons.md`](docs/lessons.md):**
@@ -261,8 +260,8 @@ the EXIF area off and four checks go red instead of vanishing.
     re-scored every check after it, in the direction nobody audits.
   - *CI, which is the whole point* — four PHP versions, the generator run twice and `cmp`d, and
     `git diff --exit-code` after the mutation pass.
-- *PHP versions: test the one the site runs, not the one the development machine has* — the site is 8.2.30 and
-  the development machine has 8.5. A version that is not installed is `[SKIP]`, never a pass, and a run with no
+- *PHP versions: test the one the site runs, not the one the development machine has* — production runs the
+  8.2 floor and the development machine has 8.5. A version that is not installed is `[SKIP]`, never a pass, and a run with no
   summary line is `[BROKEN]`.
 - *A public read endpoint cannot be gated on a nonce, and the harness said it could (26.8.19)* —
   a stub returning `true` unconditionally models code that cannot get the answer wrong, and
@@ -278,14 +277,13 @@ bash tools/devenv.sh reset     # restore to the snapshot, in seconds
 bash tools/devenv.sh status    # what is running, and which post types the rows are under
 ```
 
-Lives outside this repo, where `tools/devenv.sh` puts it. WordPress **7.0.3** and PHP **8.2** to
-match the live site, MariaDB **10.11** to match its engine, and the plugin is symlinked in so
-an edit here is live there with nothing to sync.
+Lives outside this repo, where `tools/devenv.sh` puts it. WordPress, PHP minor and database
+engine match production, and the plugin is symlinked in so an edit here is live there.
 
 It exists for the five things the stub suite structurally cannot reach: real `$wpdb` against
 the production engine, real rewrite-rule generation, real object and term caches, the real
 Envira plugin to coexist with, and the admin screen actually rendering. It does not replace
-the stub suite — that runs in seconds with no infrastructure and covers 268 checks.
+the stub suite, which runs in seconds with no infrastructure.
 
 **Deeper entries — full text in [`docs/lessons.md`](docs/lessons.md):**
 
@@ -442,6 +440,9 @@ nitpicks, all real and all addressed in 26.8.25. Full text in [`docs/lessons.md`
   a behaviour change that silently retired an existing mutation, two more that went `BROKEN` —
   plus Plugin Check reading the text domain from the directory name, and the gitignore near-miss
   that would have published the deployment host.
+- *The fourth review, and the two renamed-name consumers nobody had counted* (2026-11-27) —
+  classic menu items key off the post type name and vanished after every migration; an
+  interrupted first migration was declared finished. Both found by reading, both measured.
 
 ## Conventions
 

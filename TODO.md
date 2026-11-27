@@ -57,7 +57,7 @@ the diagnostic cascade that inflated a dozen red sets.
   helper it reads from returns when it finds nothing, and whether the assertion can tell that
   from a pass. `lichtbild_render_found()` answers `''`, `lichtbild_album_found()` answers an empty
   album, and the stubs answer `false` for an unknown ID — three known sources of a
-  plausible-looking wrong answer. Doing that sweep properly means reading all 238 checks against
+  plausible-looking wrong answer. Doing that sweep properly means reading every check against
   those three, which is a session's work and worth more than it sounds.
 
 - **A stub that ignores an argument is the same defect one layer down, and one was found by
@@ -129,7 +129,7 @@ no photographs on it.
 
 ## Documentation
 
-- **`AGENTS.md` refers to 26.8.3, which never existed as a released version.** Albums gained a
+- **`docs/lessons.md` refers to 26.8.3, which never existed as a released version.** Albums gained a
   record of their own under that number, but the album editor landed before anything was
   deployed, so the version constant went 26.8.2 to 26.8.4 directly. The prose is describing a
   milestone rather than a release; it should say so.

@@ -247,7 +247,7 @@ class Lichtbild_Migration {
 	 * than in the screen because it is the answer to the question the confirmation raises:
 	 * why the number of records written is smaller than the number of rows moved.
 	 *
-	 * @return array{migrated:bool,galleries:int,albums:int,terms:int,mixed:bool,stranded:int,convertible:int,defaults:int,unreadable:int,converted:int}
+	 * @return array{migrated:bool,galleries:int,albums:int,terms:int,mixed:bool,stranded:int,menu_items:int,convertible:int,defaults:int,unreadable:int,converted:int}
 	 */
 	public function plan() {
 		$migrated = $this->settings->has_migrated();
@@ -268,12 +268,13 @@ class Lichtbild_Migration {
 
 		return array_merge(
 			array(
-				'migrated'  => $migrated,
-				'galleries' => $counts['galleries'],
-				'albums'    => $counts['albums'],
-				'terms'     => $counts['terms'],
-				'mixed'     => $stranded > 0 || $left > 0,
-				'stranded'  => $stranded + $left,
+				'migrated'   => $migrated,
+				'galleries'  => $counts['galleries'],
+				'albums'     => $counts['albums'],
+				'terms'      => $counts['terms'],
+				'mixed'      => $stranded > 0 || $left > 0,
+				'stranded'   => $stranded + $left,
+				'menu_items' => $this->count_menu_items( ! $migrated ),
 			),
 			$this->survey( $gallery_type )
 		);
@@ -379,14 +380,21 @@ class Lichtbild_Migration {
 		update_meta_cache( 'post', $ids );
 
 		foreach ( $ids as $id ) {
-			if ( is_array( get_post_meta( $id, Lichtbild_Repository::GALLERY_META_V2, true ) ) ) {
+			$own = is_array( get_post_meta( $id, Lichtbild_Repository::GALLERY_META_V2, true ) );
+
+			if ( $own ) {
 				$survey['converted']++;
 			}
 
 			$data = get_post_meta( $id, Lichtbild_Repository::GALLERY_META, true );
 
+			// A gallery created in Lichtbild and carried back by a rollback has no Envira record
+			// and renders from its own, so it is unreadable only when it has neither.
 			if ( ! is_array( $data ) ) {
-				$survey['unreadable']++;
+				if ( ! $own ) {
+					$survey['unreadable']++;
+				}
+
 				continue;
 			}
 
@@ -438,7 +446,7 @@ class Lichtbild_Migration {
 	 * option that every path out of this class then has to remember to clear. A stranding lock
 	 * is a worse failure than the race it prevents.
 	 *
-	 * @return array{galleries:int,albums:int,terms:int,converted:int,albums_converted:int,kept:int,seo_keys:int,errors:string[],warnings:string[]}
+	 * @return array{galleries:int,albums:int,terms:int,converted:int,albums_converted:int,kept:int,seo_keys:int,menu_items:int,errors:string[],warnings:string[]}
 	 */
 	public function migrate() {
 		global $wpdb;
@@ -451,6 +459,7 @@ class Lichtbild_Migration {
 			'albums_converted' => 0,
 			'kept'             => 0,
 			'seo_keys'         => 0,
+			'menu_items'       => 0,
 			'errors'           => array(),
 			// Separate from `errors` deliberately. An error means the migration failed and the
 			// screen shows it instead of the result; a warning means the rows moved correctly
@@ -529,6 +538,17 @@ class Lichtbild_Migration {
 			);
 		}
 
+		// Recorded before the first rename, because the absent option is not a neutral state. A
+		// site that has never migrated has no schema option, and `Lichtbild_Settings::initialise()`
+		// reads "no option, rows under Lichtbild's types" as a reinstall over migrated content and
+		// writes 2. A first migration dying between the renames and `set_schema()` would then be
+		// declared finished by the next request, without the standalone setting or the Yoast keys
+		// carried across, and with the rollback screen gone. Holding 1 makes that interruption look
+		// like every other: not migrated, rows stranded, the way back offered.
+		if ( ! $this->record_unmigrated( $result['errors'] ) ) {
+			return $result;
+		}
+
 		$result['galleries'] = $this->move(
 			$wpdb->posts,
 			'post_type',
@@ -557,6 +577,11 @@ class Lichtbild_Migration {
 		// not in. If a rename failed, the rows are mixed — say so and leave the flag alone;
 		// `rollback()` looks at the rows rather than the flag and can still put them back.
 		if ( empty( $result['errors'] ) ) {
+			// Inside this branch, beside the other copies, because a menu item has to name what is
+			// REGISTERED, and the registration follows the schema option: a failed rename leaves
+			// the option at 1, the old names registered, and the menu items right as they are.
+			$result['menu_items'] = $this->move_menu_items( true, $result['warnings'] );
+
 			// Carried across before the flag flips, because after it Envira's copy is the only
 			// record of a choice the site owner made, and uninstalling Envira would take it —
 			// blanking every gallery permalink on a site that had them switched on.
@@ -708,13 +733,11 @@ class Lichtbild_Migration {
 	 * unreachable, from a write nobody checked.
 	 *
 	 * `update_option()` returns false both on failure and when the stored value is already
-	 * identical — the same three-valued ambiguity `move()` exists for. Here the second case
-	 * cannot arise, because this is only ever called to change the value: `migrate()` writes
-	 * `SCHEMA_MIGRATED` having refused to run when `has_migrated()` was already true, and
-	 * `rollback()` writes `1` having established the opposite. A `false` in this position is
-	 * therefore a failure and nothing else, which is what makes it worth reading. Confirmed
-	 * against the current value rather than trusted, so the claim does not rest on that
-	 * reasoning staying true.
+	 * identical — the same three-valued ambiguity `move()` exists for — and both happen here.
+	 * A rollback from the mixed state left by an interrupted migration writes `1` over a `1`,
+	 * so its `false` means "already so". That is why the result is read back from the option
+	 * rather than taken from `update_option()`: the stored value is the one answer that holds in
+	 * both cases.
 	 *
 	 * @param int   $value  Schema version to store.
 	 * @param array $errors Error list, appended to when the write did not land.
@@ -735,6 +758,153 @@ class Lichtbild_Migration {
 		);
 
 		return false;
+	}
+
+	/**
+	 * Writes schema `1` when the option has never been set, and confirms it landed.
+	 *
+	 * Only when absent: a site already holding `1` is in the state this establishes, and writing
+	 * it again would be the identical-value case `set_schema()` describes. A write that did not
+	 * land stops the migration while nothing has been renamed yet, which is the one point where
+	 * stopping costs nothing.
+	 *
+	 * @param string[] $errors Errors, appended to when the option could not be written.
+	 *
+	 * @return bool Whether the option now holds `1`, or already held a value.
+	 */
+	private function record_unmigrated( array &$errors ) {
+		if ( null !== get_option( Lichtbild_Settings::OPTION_SCHEMA, null ) ) {
+			return true;
+		}
+
+		update_option( Lichtbild_Settings::OPTION_SCHEMA, 1 );
+
+		$stored = get_option( Lichtbild_Settings::OPTION_SCHEMA, null );
+
+		if ( null !== $stored && 1 === (int) $stored ) {
+			return true;
+		}
+
+		$errors[] = __( 'The migration could not record that it had started, so it was stopped before anything was renamed.', 'lichtbild-gallery' );
+
+		return false;
+	}
+
+	/**
+	 * The menu-item objects a rename invalidates, as `menu item type, Envira's name, Lichtbild's`.
+	 *
+	 * @return array<int,array{0:string,1:string,2:string}>
+	 */
+	private static function menu_objects() {
+		return array(
+			array( 'post_type', Lichtbild_Repository::GALLERY_POST_TYPE, Lichtbild_Post_Types::GALLERY ),
+			array( 'post_type', Lichtbild_Repository::ALBUM_POST_TYPE, Lichtbild_Post_Types::ALBUM ),
+			array( 'taxonomy', Lichtbild_Repository::TAG_TAXONOMY, Lichtbild_Post_Types::TAG ),
+		);
+	}
+
+	/**
+	 * Returns the joins and conditions selecting one kind of menu item's object meta.
+	 *
+	 * A classic menu item records what it links to as the name of a post type or taxonomy in its
+	 * `_menu_item_object` meta, and `wp_setup_nav_menu_item()` marks an item whose name is no
+	 * longer registered `_invalid`, which drops it from the menu without a word. So the rename
+	 * has to reach those values too -- the Yoast lesson again: something else keys off the names.
+	 *
+	 * Exact matches only, and only on `nav_menu_item` posts of the stated item type, so an item
+	 * of another kind that happens to carry the same word, or another plugin's meta under the
+	 * same key, is left alone. The joins and the conditions are returned apart because an
+	 * `UPDATE` puts its `SET` between them; the two placeholders, both in the conditions, are the
+	 * current object name and the item type.
+	 *
+	 * @return array{0:string,1:string} The joins, and the `WHERE` clause.
+	 */
+	private static function menu_item_clause() {
+		global $wpdb;
+
+		return array(
+			"INNER JOIN {$wpdb->postmeta} AS type_meta ON type_meta.post_id = object_meta.post_id"
+				. " INNER JOIN {$wpdb->posts} AS menu_item ON menu_item.ID = object_meta.post_id",
+			"WHERE object_meta.meta_key = '_menu_item_object' AND object_meta.meta_value = %s"
+				. " AND type_meta.meta_key = '_menu_item_type' AND type_meta.meta_value = %s"
+				. " AND menu_item.post_type = 'nav_menu_item'",
+		);
+	}
+
+	/**
+	 * Counts the menu items a migration or a rollback would point at the other set of names.
+	 *
+	 * @param bool $forward True for the migration's direction, false for the rollback's.
+	 *
+	 * @return int Menu items naming one of the types about to be renamed.
+	 */
+	private function count_menu_items( $forward ) {
+		global $wpdb;
+
+		$count = 0;
+
+		list( $joins, $where ) = self::menu_item_clause();
+
+		foreach ( self::menu_objects() as $object ) {
+			list( $kind, $envira, $own ) = $object;
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $joins and $where are menu_item_clause()'s constant SQL with $wpdb's own table names; a count for the confirmation screen must reflect the database as it is.
+			$count += (int) $wpdb->get_var(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- both %s placeholders are in $where, which the sniff cannot read.
+				$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} AS object_meta {$joins} {$where}", $forward ? $envira : $own, $kind )
+			);
+		}
+
+		return $count;
+	}
+
+	/**
+	 * Points classic menu items at the names the rows have just moved to.
+	 *
+	 * A failure is a warning, for the reason the Yoast copy's is: the rows have moved, and
+	 * holding the schema back over a menu would hide every gallery to save a link to one.
+	 *
+	 * @param bool     $forward  True for the migration's direction, false for the rollback's.
+	 * @param string[] $warnings Warnings, appended to when a statement failed.
+	 *
+	 * @return int Menu items changed.
+	 */
+	private function move_menu_items( $forward, array &$warnings ) {
+		global $wpdb;
+
+		$changed = 0;
+
+		list( $joins, $where ) = self::menu_item_clause();
+
+		foreach ( self::menu_objects() as $object ) {
+			list( $kind, $envira, $own ) = $object;
+
+			$from = $forward ? $envira : $own;
+			$to   = $forward ? $own : $envira;
+
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $joins and $where are menu_item_clause()'s constant SQL with $wpdb's own table names, and $where holds two of the three placeholders. A rename in place across menu items has no core API, and `finish()` flushes the cache afterwards.
+			$rows = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->postmeta} AS object_meta {$joins} SET object_meta.meta_value = %s {$where}", $to, $from, $kind ) );
+
+			if ( false === $rows ) {
+				// Logged for the reason `move()` logs: the notice lives five minutes, and the
+				// database's reason is what says what to do next.
+				error_log( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					sprintf( 'Lichtbild: could not point menu items at "%1$s" instead of "%2$s": %3$s', $to, $from, $wpdb->last_error )
+				);
+
+				$warning = __( 'Some menu links to galleries, albums or image tags could not be moved onto the new names, so navigation menus may be missing them. Check Appearance > Menus.', 'lichtbild-gallery' );
+
+				if ( ! in_array( $warning, $warnings, true ) ) {
+					$warnings[] = $warning;
+				}
+
+				continue;
+			}
+
+			$changed += (int) $rows;
+		}
+
+		return $changed;
 	}
 
 	/**
@@ -761,7 +931,7 @@ class Lichtbild_Migration {
 		$changed = $wpdb->update( $table, array( $column => $to ), array( $column => $from ), array( '%s' ), array( '%s' ) );
 
 		if ( false === $changed ) {
-			// The only thing this plugin logs, and this branch is why. The message below reaches
+			// One of the two failures this plugin logs, and this branch is why. The message below reaches
 			// one admin screen and a transient that lives five minutes, so closing the tab leaves
 			// a half-failed migration with nothing behind it but row counts that do not add up —
 			// and the database's own reason for refusing, which is the only thing that says what
@@ -802,7 +972,7 @@ class Lichtbild_Migration {
 	 * migrating again brings the edit back. A gallery created in Lichtbild has no Envira record
 	 * and keeps rendering from its own throughout.
 	 *
-	 * @return array{galleries:int,albums:int,terms:int,errors:string[]}
+	 * @return array{galleries:int,albums:int,terms:int,menu_items:int,errors:string[],warnings:string[]}
 	 */
 	public function rollback() {
 		global $wpdb;
@@ -838,7 +1008,11 @@ class Lichtbild_Migration {
 			);
 		}
 
-		$result = array( 'errors' => array() );
+		$result = array(
+			'menu_items' => 0,
+			'errors'     => array(),
+			'warnings'   => array(),
+		);
 
 		$result['galleries'] = $this->move(
 			$wpdb->posts,
@@ -868,6 +1042,8 @@ class Lichtbild_Migration {
 		// failed rename would send the screen to its pre-migration state while rows are still
 		// stranded under Lichtbild's types, hiding the rollback button that is the way out.
 		if ( empty( $result['errors'] ) ) {
+			$result['menu_items'] = $this->move_menu_items( false, $result['warnings'] );
+
 			$this->set_schema( 1, $result['errors'] );
 		}
 

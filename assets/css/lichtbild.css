@@ -453,6 +453,14 @@
 	opacity: 0.88;
 }
 
+/* The panel lets pointers through so a swipe or tap over it still reaches PhotoSwipe. A link
+ * in a caption is the one thing in it meant to be clicked, so only anchors take them back. */
+.pswp__lichtbild-caption a {
+	color: inherit;
+	text-decoration: underline;
+	pointer-events: auto;
+}
+
 .pswp__lichtbild-exif {
 	display: flex;
 	flex-wrap: wrap;

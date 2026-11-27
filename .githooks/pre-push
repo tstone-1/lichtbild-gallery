@@ -37,12 +37,18 @@ if [ -z "$AUDIT" ]; then
     exit 1
 fi
 
-echo "[pre-push] Scanning outgoing commit trees and messages for forbidden content..."
+echo "[pre-push] Scanning outgoing trees, messages, identities and tags for forbidden content..."
 
 PATTERNS_FILE="$(mktemp "${TMPDIR:-/tmp}/public-safe-patterns.XXXXXX")"
 MESSAGE_FILE="$PATTERNS_FILE.messages"
 commits="$PATTERNS_FILE.commits"
-trap 'rm -f "$PATTERNS_FILE" "$MESSAGE_FILE" "$commits"' EXIT HUP INT TERM
+# Identities and tag objects are written here and scanned with `git grep --no-index`, so they
+# meet the same PCRE engine as the trees rather than whatever grep this platform ships.
+SCAN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/public-safe-scan.XXXXXX")" || {
+    echo "[pre-push] ERROR: cannot create a scan directory" >&2
+    exit 1
+}
+trap 'rm -f "$PATTERNS_FILE" "$MESSAGE_FILE" "$commits"; rm -rf "$SCAN_DIR"' EXIT HUP INT TERM
 
 # Prints the single-quoted entries of one PowerShell `$Name = @( ... )` list, one per line.
 read_list() {
@@ -100,6 +106,19 @@ require_pcre() {
     pcre_checked=1
 }
 
+# Scans one file in SCAN_DIR against one pattern file and prints the numbers of the matching
+# lines, never their text. Returns 0 on a match, 1 on none, and anything else when the scan
+# itself failed. A missing file is a failure: `git grep --no-index` answers 1 for it, which
+# would read as clean.
+matching_lines() {
+    local out rc
+    [ -f "$SCAN_DIR/$1" ] || return 2
+    out=$(git -C "$SCAN_DIR" grep --no-index -h -n -a -i -P -f "$2" -- "$1")
+    rc=$?
+    [ "$rc" -eq 0 ] || return "$rc"
+    printf '%s\n' "$out" | cut -d: -f1
+}
+
 while read -r local_ref local_oid remote_ref remote_oid; do
     if [[ ! "$local_oid" =~ ^[0-9a-f]{40,64}$ || ! "$remote_oid" =~ ^[0-9a-f]{40,64}$ ]]; then
         echo "[pre-push] ERROR: malformed ref input" >&2
@@ -107,6 +126,43 @@ while read -r local_ref local_oid remote_ref remote_oid; do
     fi
     [[ "$local_oid" =~ ^0+$ ]] && continue # Deletion publishes no objects.
     require_pcre "$local_oid"
+    # An annotated tag is an object of its own, and its tagger and message travel with it.
+    # Walk the chain of tag objects down to what it finally names, scanning each one.
+    object="$local_oid"
+    while :; do
+        type=$(git cat-file -t "$object") || {
+            echo "[pre-push] ERROR: cannot read the type of $object" >&2
+            exit 1
+        }
+        [ "$type" = tag ] || break
+        git cat-file tag "$object" > "$SCAN_DIR/tag.raw" || {
+            echo "[pre-push] ERROR: cannot read tag object $object" >&2
+            exit 1
+        }
+        target=$(sed -n '1s/^object //p' "$SCAN_DIR/tag.raw")
+        # Drop the `object` and `type` lines, which are ids. Name, tagger and message stay.
+        sed '1,2d' "$SCAN_DIR/tag.raw" > "$SCAN_DIR/tag" || {
+            echo "[pre-push] ERROR: cannot prepare tag object $object" >&2
+            exit 1
+        }
+        for list in "$PATTERNS_FILE" "$MESSAGE_FILE"; do
+            matching_lines tag "$list" > /dev/null
+            rc=$?
+            if [ "$rc" -eq 0 ]; then
+                printf '%s\n' "$object"
+                echo "[pre-push] FAIL - forbidden content in an outgoing tag object; push blocked."
+                exit 1
+            elif [ "$rc" -ne 1 ]; then
+                echo "[pre-push] ERROR: tag scan failed with exit code $rc" >&2
+                exit 1
+            fi
+        done
+        [[ "$target" =~ ^[0-9a-f]{40,64}$ ]] || {
+            echo "[pre-push] ERROR: tag object $object names no object" >&2
+            exit 1
+        }
+        object="$target"
+    done
     revisions=( "$local_oid" )
     # On a new ref, inspect its entire reachable history. Remote-tracking refs may be
     # stale and are not evidence that the server already has a particular commit.
@@ -129,6 +185,32 @@ while read -r local_ref local_oid remote_ref remote_oid; do
         echo "[pre-push] FAIL - forbidden commit message in outgoing history; push blocked."
         exit 1
     fi
+    # Author and committer over the same range. A clone without a repo-local identity commits
+    # under the machine's default address, and that header is as public as the tree. One log
+    # writes each id followed by its four identity lines, so line n of the identity file
+    # belongs to commit (n + 3) / 4 by construction, not by two orderings agreeing.
+    git log --format='%H%n%an%n%ae%n%cn%n%ce' "${revisions[@]}" > "$SCAN_DIR/log" || {
+        echo "[pre-push] ERROR: cannot list outgoing identities" >&2
+        exit 1
+    }
+    : > "$SCAN_DIR/ids" && : > "$SCAN_DIR/identities" &&
+        awk -v ids="$SCAN_DIR/ids" -v who="$SCAN_DIR/identities" \
+            'NR % 5 == 1 { print > ids; next } { print > who }' "$SCAN_DIR/log" || {
+        echo "[pre-push] ERROR: cannot prepare outgoing identities" >&2
+        exit 1
+    }
+    lines=$(matching_lines identities "$PATTERNS_FILE")
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+        while IFS= read -r n; do
+            sed -n "$(( (n + 3) / 4 ))p" "$SCAN_DIR/ids"
+        done <<< "$lines" | sort -u
+        echo "[pre-push] FAIL - forbidden author or committer in outgoing history; push blocked."
+        exit 1
+    elif [ "$rc" -ne 1 ]; then
+        echo "[pre-push] ERROR: identity scan failed with exit code $rc" >&2
+        exit 1
+    fi
     while IFS= read -r commit; do
         # Print only object/file identifiers, never the matching proprietary value.
         git grep -l -I -i -P -f "$PATTERNS_FILE" "$commit" -- "${pathspecs[@]}"
@@ -142,4 +224,4 @@ while read -r local_ref local_oid remote_ref remote_oid; do
         fi
     done < "$commits"
 done
-echo "[pre-push] OK - outgoing commit trees and messages passed."
+echo "[pre-push] OK - outgoing trees, messages, identities and tags passed."

@@ -17,7 +17,8 @@ with tempfile.TemporaryDirectory(prefix="lichtbild-layout-") as folder:
     css = (ROOT / "assets/css/lichtbild.css").read_text(encoding="utf-8")
     page_path.write_text('<!doctype html><meta charset="utf-8"><style>' + css + '</style>' + markup, encoding="utf-8")
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="msedge" if os.name == "nt" else None)
+        # Playwright adds --no-sandbox unless told otherwise; the test needs no exemption from it.
+        browser = p.chromium.launch(channel="msedge" if os.name == "nt" else None, chromium_sandbox=True)
         page = browser.new_page(viewport={"width": 1000, "height": 800})
         page.route("https://**/*", lambda route: route.abort())
         page.goto(page_path.as_uri(), wait_until="domcontentloaded")
@@ -41,4 +42,18 @@ with tempfile.TemporaryDirectory(prefix="lichtbild-layout-") as folder:
         assert small_desktop["basis"] == 120, small_desktop
         assert small_mobile["basis"] == 120, small_mobile
         print("[OK] a 60px row stays 60px on a narrow screen: basis 120 on both")
+        # The lightbox info panel lets pointers through to PhotoSwipe; a caption link must not.
+        # Built the way lichtbild.js builds it, since this page never opens the lightbox.
+        events = page.evaluate("""() => {
+            const panel = document.createElement('div');
+            panel.className = 'pswp__lichtbild-info';
+            panel.innerHTML = '<span class="pswp__lichtbild-title">T</span>'
+                + '<span class="pswp__lichtbild-caption">See <a href="#x">this</a> <em>here</em></span>';
+            document.body.appendChild(panel);
+            const style = (selector) => getComputedStyle(panel.querySelector(selector)).pointerEvents;
+            return {panel: getComputedStyle(panel).pointerEvents, title: style('.pswp__lichtbild-title'),
+                    text: style('em'), link: style('a')};
+        }""")
+        assert events == {"panel": "none", "title": "none", "text": "none", "link": "auto"}, events
+        print("[OK] lightbox caption: links take pointer events, the rest of the panel passes them on")
         browser.close()

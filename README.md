@@ -1,6 +1,7 @@
 # Lichtbild Gallery
 
-A WordPress gallery plugin that reads Envira Gallery's data in place, and can take it over.
+A WordPress gallery plugin with data of its own, which can also read Envira Gallery's data in
+place and take it over.
 
 It was written to replace Envira Gallery Pro on one site without a licence, without re-uploading
 anything, and without moving a single indexed URL. It does that, and it has been running in
@@ -15,8 +16,13 @@ production since August 2026.
 
 ## What it does
 
-**It reads Envira's own records where they lie.** Galleries stay in the `envira` post type under
-the `_eg_gallery_data` post meta, and Lichtbild renders from that. Nothing is copied, nothing is
+**On a site with no Envira history it is a gallery plugin and nothing more.** Galleries, albums
+and tags start on Lichtbild's own post types, under `/gallery/`, `/album/` and `/gallery-tag/`,
+and there is nothing to migrate.
+
+**On an Envira site it reads Envira's own records where they lie.** Until the site migrates,
+galleries stay in the `envira` post type under the `_eg_gallery_data` post meta, and Lichtbild
+renders from that. Nothing is copied, nothing is
 written back, and no gallery is edited to make the switch — so deactivating Lichtbild and
 reactivating Envira is lossless in both directions, and comparing the two is a page refresh.
 

@@ -10,7 +10,7 @@
 # behaves identically on the interpreter the live site actually uses.
 #
 # That matters here because the versions do not line up. This machine ships PHP 8.5;
-# timo-stein.com runs 8.2. Every result until this script existed was measured on an
+# production runs the 8.2 floor. Every result until this script existed was measured on an
 # interpreter the site does not have, which is the same family of mistake as benchmarking a
 # debug build: not wrong so much as answering a question nobody asked.
 #

@@ -731,9 +731,12 @@ class Lichtbild_Editor extends Lichtbild_Metabox_Editor {
 		echo '<p>' . esc_html__( 'Paste this into a post or page:', 'lichtbild-gallery' ) . '</p>';
 		echo '<input type="text" class="large-text code" readonly value="' . esc_attr( $shortcode ) . '"' .
 			' onfocus="this.select()" />';
-		echo '<p class="description">' .
-			esc_html__( 'The Envira shortcode with this ID keeps working too, so nothing already published needs changing.', 'lichtbild-gallery' ) .
-			'</p>';
+		// Only where it is true: a site with no Envira history does not register that shortcode.
+		if ( $this->settings->continues_envira() ) {
+			echo '<p class="description">' .
+				esc_html__( 'The Envira shortcode with this ID keeps working too, so nothing already published needs changing.', 'lichtbild-gallery' ) .
+				'</p>';
+		}
 	}
 
 	/**
@@ -849,10 +852,25 @@ class Lichtbild_Editor extends Lichtbild_Metabox_Editor {
 				continue;
 			}
 
+			// The exemption for an ID with no post behind it is for an attachment that was deleted,
+			// and only a gallery that held it can have held a deleted one. An unheld ID with no
+			// post is one that does not exist YET: post IDs are sequential, so storing it reserves
+			// the next upload -- possibly someone else's, into a private post -- and every
+			// accessor on `Lichtbild_Item` prefers the live attachment over the frozen `src`. Kept
+			// as the frozen URL alone, which is all the row ever pointed at.
+			if ( ! $type && $record['id'] > 0 && ! isset( $held[ $record['id'] ] ) ) {
+				$record['id'] = 0;
+
+				if ( '' === $record['src'] ) {
+					continue;
+				}
+			}
+
 			$items[] = $record;
 
-			// Tags are terms on the attachment itself, so only someone who can read it writes them.
-			if ( $record['id'] > 0 && ( $readable || ! $type ) && isset( $row['tags'] ) && is_string( $row['tags'] ) ) {
+			// Tags are terms on the attachment itself, so only someone who can read it writes them,
+			// and an attachment that does not exist has nobody who can.
+			if ( $readable && isset( $row['tags'] ) && is_string( $row['tags'] ) ) {
 				// An attachment has one tag set, even when the gallery shows it twice.
 				// Refuse ambiguity before either the record or the shared terms are written.
 				if ( isset( $tags[ $record['id'] ] ) && $tags[ $record['id'] ] !== $row['tags'] ) {
