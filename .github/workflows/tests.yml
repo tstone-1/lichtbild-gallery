@@ -124,7 +124,11 @@ jobs:
 
       - name: Check the responsive gallery in a browser
         if: matrix.php == '8.2'
+        # The test launches Chromium with its sandbox. Ubuntu's AppArmor blocks the unprivileged
+        # user namespaces the sandbox needs, and Chromium then dies with SIGTRAP at launch, so the
+        # runner allows them instead of the test passing --no-sandbox.
         run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           uv run --with playwright python -m playwright install --with-deps chromium
           uv run --with playwright python tests/layout-test.py
 
