@@ -214,7 +214,7 @@ does still refuse.
 
 ## Testing
 
-There is no WordPress in the loop. `tests/wp-stubs.php` implements the WordPress functions Lichtbild
+The render suite uses stubs. `tests/wp-stubs.php` implements the WordPress functions Lichtbild
 calls, backed by a fixture exported from the live database, and `tests/render-test.php`
 renders the retained Envira galleries and checks their markup.
 
@@ -241,13 +241,14 @@ the EXIF area off and four checks go red instead of vanishing.
 
 **Deeper entries — full text in [`docs/lessons.md`](docs/lessons.md):**
 
+- *Review controls for edits, rendering and local tools* - Disposable WordPress, browser, ZIP and icon checks.
 - *Declaring conditional checks by hand does not scale, and the count is the instrument* — a
   check that stops running disappears from the report rather than failing, and the generic
   instrument is the **set of check names** compared against baseline in both directions. Also
   holds the mutation harness's own honesty rules, the four checks pinned by nothing and why,
   and the fatal that pre-empted the check that should have failed.
 - *And since 26.8.10 there is a second corpus, built by `tests/make-fixture.php`* — so a fresh
-  clone and CI can run every check with no database — and why the generator is committed while
+  clone and CI can run every render check without a database — and why the generator is committed while
   its output is not.
   - *The measurement that says it is worth anything* — the row that means something is the
     pinned-check **set**, not the kill count; and a claim about what a corpus fails to cover

@@ -1,8 +1,9 @@
 """Real CSS check: uv run --with playwright python tests/layout-test.py.
 
 Install Chromium with `uv run --with playwright python -m playwright install chromium`.
-On Windows this uses the installed Edge channel instead. No images or network are needed.
+On Windows this uses the installed Edge channel instead. The icon checks use local artwork only.
 """
+import base64
 from pathlib import Path
 import os
 import subprocess
@@ -10,6 +11,40 @@ import tempfile
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def check_icons(page, artwork):
+    """Compare the checked-in PNGs with the SVG at each directory size."""
+    def source(path, mime):
+        return "data:image/" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode()
+
+    svg = source(artwork / "icon.svg", "svg+xml")
+    for size in (128, 256):
+        png = source(artwork / f"icon-{size}x{size}.png", "png")
+        difference = page.evaluate("""async ([svg, png, size]) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            async function pixels(src) {
+                const image = new Image();
+                image.src = src;
+                await image.decode();
+                if (src === png && (image.naturalWidth !== size || image.naturalHeight !== size))
+                    throw Error('Wrong icon dimensions');
+                ctx.fillStyle = 'white';
+                ctx.fillRect(0, 0, size, size);
+                ctx.drawImage(image, 0, 0, size, size);
+                return ctx.getImageData(0, 0, size, size).data;
+            }
+            const expected = await pixels(svg), actual = await pixels(png);
+            return actual.reduce((sum, value, i) => sum + Math.abs(value - expected[i]), 0)
+                / (size * size * 3);
+        }""", [svg, png, size])
+        # Permit small differences in edge antialiasing between rendering engines.
+        assert difference < 2, f"{size}px icon mean channel error {difference:.3f}"
+        print(f"[OK] {size}px icon matches SVG, mean channel error {difference:.3f}")
+
+
 with tempfile.TemporaryDirectory(prefix="lichtbild-layout-") as folder:
     page_path = Path(folder) / "gallery.html"
     subprocess.run(["php", str(ROOT / "tests/review-regressions-test.php"), "--html", str(page_path)], check=True)
@@ -56,4 +91,5 @@ with tempfile.TemporaryDirectory(prefix="lichtbild-layout-") as folder:
         }""")
         assert events == {"panel": "none", "title": "none", "text": "none", "link": "auto"}, events
         print("[OK] lightbox caption: links take pointer events, the rest of the panel passes them on")
+        check_icons(page, ROOT / ".wordpress-org")
         browser.close()

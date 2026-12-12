@@ -2793,3 +2793,8 @@ comparison use its worktree mode so they see tracked edits. Keep the two site-on
 exceptions separate from package membership. LICENSE and the translation template are
 absent on the site but required in the ZIP. Check the finished archive against the
 manifest and keep an independent fixture that includes a new asset and excluded files.
+
+The layout test compares both checked-in icons with the SVG on a white canvas, including
+the outer edges. Both sizes matched exactly in Chromium. The old cropped icon gave a
+mean absolute channel difference of 74 on the 0 to 255 scale. A tolerance of 2 allows
+minor antialiasing differences while still catching a cropped or blank render.
