@@ -80,8 +80,9 @@ the diagnostic cascade that inflated a dozen red sets.
   from how the property is specified. Prediction and observation agreed, which is worth recording
   precisely because it means the reasoning was sound rather than lucky.
 
-  What replaced it is a bigger gap: **that session ran against a WordPress built for it, and
-  nothing re-runs it.** `tests/blocks-js-test.js` checks the script in a simulated editor. A browser check of the editor is not in CI and would need a WordPress in CI to be.
+  CI now runs the shortcode converter for both block types in the WordPress editor and
+  renders the gallery block alongside a shortcode. The inserter, picker and preview
+  selection above still rely on manual verification.
 
 ## Code
 

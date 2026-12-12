@@ -127,12 +127,11 @@ jobs:
           uv run python tests/offline-tools-test.py
           bash tests/devenv-test.sh
 
-      - name: Exercise recovery across real WordPress requests
+      - name: Install the database for disposable WordPress tests
         if: matrix.php == '8.2'
         run: |
           sudo apt-get update
           sudo apt-get install -y mariadb-server mariadb-client
-          uv run python tests/wordpress-test.py
 
       - name: Check the responsive gallery in a browser
         if: matrix.php == '8.2'
@@ -143,6 +142,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           uv run --with playwright python -m playwright install --with-deps chromium
           uv run --with playwright python tests/layout-test.py
+          uv run --with playwright python tests/wordpress-test.py --browser
 
       - name: Check the deploy script's removed-method ordering rule
         # This test covers the deployment planner.

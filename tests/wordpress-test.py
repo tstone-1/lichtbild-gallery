@@ -1,5 +1,6 @@
 """Run with uv run python tests/wordpress-test.py. Requires WP-CLI, PHP and MariaDB."""
 from contextlib import contextmanager
+import argparse
 import os
 import shutil
 from pathlib import Path
@@ -48,14 +49,16 @@ def site(work):
         wp("config", "create", "--dbname=gallery", "--dbuser=root", f"--dbhost=localhost:{socket}",
            "--skip-check", "--skip-salts", "--extra-php",
            input=b"define('WP_ENVIRONMENT_TYPE','local'); define('DISABLE_WP_CRON',true); define('WP_HTTP_BLOCK_EXTERNAL',true);")
+        password = secrets.token_urlsafe(24)
         wp("core", "install", "--url=http://127.0.0.1", "--title=Gallery", "--admin_user=editor",
            "--admin_email=editor@example.test", "--skip-email", "--prompt=admin_password",
-           input=secrets.token_urlsafe(24).encode() + b"\n")
+           input=password.encode() + b"\n")
         plugin = web / "wp-content/plugins/lichtbild-gallery"
         plugin.mkdir()
-        for name in ("lichtbild-gallery.php", "includes", "assets", "languages", "blocks"):
+        shutil.copy(ROOT / "lichtbild-gallery.php", plugin)
+        for name in ("includes", "assets", "languages", "blocks"):
             (plugin / name).symlink_to(ROOT / name)
-        yield web, wp
+        yield web, wp, password
     finally:
         db.terminate()
         try:
@@ -82,5 +85,12 @@ def recovery(web, wp):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(prefix="gallery-", dir="/tmp") as tmp, site(Path(tmp).resolve()) as (web, wp):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--browser", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="gallery-", dir="/tmp") as tmp, site(Path(tmp).resolve()) as (web, wp, password):
         recovery(web, wp)
+
+        if args.browser:
+            from wordpress_browser import exercise
+            exercise(web, wp, password)

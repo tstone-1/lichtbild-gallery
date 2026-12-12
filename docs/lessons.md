@@ -2780,3 +2780,10 @@ and must acknowledge completion, since an early exit can return success. Reject 
 last schema write after renaming, then check the next request still sees schema 1 and
 can roll back. Test the metadata and term failures separately through the save hook.
 The generated legacy rows exercise migration without requiring a licensed plugin.
+
+Add `--browser` and run with `uv run --with playwright python tests/wordpress-test.py --browser`
+for the two embeds and editor transforms. WordPress 7.1.5 requires line or paragraph
+boundaries on both sides of a shortcode in rawHandler. A bare string produces a paragraph
+even when isMatch returns true. A single paginated page lets clicks use the DOM while a
+reload uses AJAX. Without pagination both paths use the DOM, so require a successful
+item response as well as a visible viewer.
