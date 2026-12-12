@@ -19,6 +19,8 @@ that file, which is the same argument that moved the records themselves: knowing
 directions — a hook naming a record that is gone fails, and so does a record with no hook. An
 index that is not checked is a list of claims.
 
+- *The 26.12.0 deploy, sixteen files and a Plugin Check error caught before the push* — sixteen
+  FTPS files, 160 of 160 URLs unchanged by both instruments, and SVN r3864208 matching all 41.
 - *The 26.11.1 deploy, the first whose markup changed on purpose* — twelve FTPS files, 98 pages
   changed by `capture` and 0 by `fingerprint` as predicted, and SVN r3829533 matching all 41.
 - *The 26.11.0 deploy, which only raises the PHP floor* — two FTPS files, 160 of 160 URLs unchanged
@@ -165,6 +167,47 @@ index that is not checked is a list of claims.
   not the fallback.
 
 ## The records, newest first
+
+### The 26.12.0 deploy, sixteen files and a Plugin Check error caught before the push
+
+Published 2026-12-12 from Git commit `80fc2ac`, first to the site over FTPS, then to wordpress.org
+as **SVN r3864208**. The release collects the fixes made since 26.11.1: album covers and captions
+for repeated galleries, reported save failures, one lightbox for several grids, and numeric
+shortcode slugs.
+
+**Plugin Check found one error the gates had not.** The new tag-save failure message passed
+`$attachment_id` to `sprintf()` inside `wp_die()` without escaping. It is a `%d`, so nothing could
+be injected, but the directory's check counts it as an error, so the release commit was amended
+with an `(int)` cast before it was pushed. The gates and the archive test were run again on the
+amended commit.
+
+**The live audit selected sixteen files.** Nothing was removed and every new method is private,
+so `plan` had nothing to sequence. Two edges came from the diff. The shortcode now passes a second
+argument to the repository's `gallery()` and `album()`, which the old repository would ignore, so
+the repository went before the shortcode. `ordered_rows()` in the metabox editor now keeps each
+row's form key, which the new album editor reads, so the base class went before both editors; the
+old editors ignore the keys. The catalogue went first, the scripts before the classes, and the
+bootstrap last. All sixteen landed without a retry and were digest-verified on landing and again
+after the set: **0 mismatches**. The full audit then reported **40 matching files, 0 changed, 0
+unreadable**, and only the two deliberately absent files.
+
+**The prediction was half wrong, in the harmless direction.** Written before the push:
+`fingerprint` unchanged everywhere, and `capture` changed on some gallery pages, because
+recognised shortcodes now request their assets early and captions with an ampersand are
+re-encoded. `fingerprint` found **0 of 160 changed**, as predicted. `capture` also found **0 of
+160 changed, 0 status differences**, so no page on this site renders differently. A gallery page
+served `lichtbild.css?ver=26.12.0` and `lichtbild.js?ver=26.12.0` afterwards, which is what shows
+the upload landed.
+
+Before the push, the committed archive's **41 files** passed all 41 fresh-install checks on
+WordPress 7.2 and Plugin Check then reported no errors. The render suite passed 284 checks on PHP
+8.2 through 8.5, 255 of 255 main and 14 of 14 feature mutations were killed, and the browser
+layout and disposable-WordPress checks passed. CI run `49013882729` completed all five jobs at the
+release commit. The listing icon `icon-128x128.png` changed in Git since 26.11.1, so this release
+also updated it in the SVN `assets/` directory. Exporting `tags/26.12.0` at r3864208 and
+downloading the public ZIP both reproduced the archive's 41 files, the plugin API reported
+26.12.0, tested 7.2, PHP 8.2, and `channels` found identical bytes for every shared file, the
+German catalogue remaining the documented exception.
 
 ### The 26.11.1 deploy, the first whose markup changed on purpose
 

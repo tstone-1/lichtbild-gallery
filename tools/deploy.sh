@@ -102,19 +102,25 @@ CHUNK=8192
 #   - `lichtbild-gallery.php` is last. It changes LICHTBILD_VERSION, the `?ver=` on every asset,
 #     so cache keys move only after every changed asset and class has been digest-verified.
 #
-# The current set (26.11.1): every new method is private and nothing was removed, so the only
-# cross-file edge is data. The migration screen reads the plan's new `menu_items` key without
-# `isset()`, so the migration class lands before its screen. The catalogue goes first, ahead of
-# the strings it translates, the stylesheet before the bootstrap, and the bootstrap last.
+# The current set (26.12.0): sixteen files. Nothing was removed and every new method is private.
+# Two cross-file edges come from the diff. The shortcode passes a second argument to the
+# repository's gallery() and album(), which the old repository would ignore, so the repository
+# lands before the shortcode. ordered_rows() in the metabox editor now keeps each row's form key,
+# which the new album editor reads, so the base class lands before both editors; the old editors
+# ignore the keys. The catalogue goes first, the scripts before the classes, and the bootstrap last.
 UPLOAD_ORDER=(
 	"languages/lichtbild-gallery-de_DE.mo"
-	"assets/css/lichtbild.css"
-	"includes/class-lichtbild-config.php"
-	"includes/class-lichtbild-ajax.php"
+	"assets/js/blocks.js"
+	"assets/js/lichtbild.js"
+	"includes/class-lichtbild-exif.php"
+	"includes/class-lichtbild-repository.php"
+	"includes/class-lichtbild-shortcode.php"
+	"includes/class-lichtbild-assets.php"
 	"includes/class-lichtbild-renderer.php"
+	"includes/class-lichtbild-ajax.php"
 	"includes/class-lichtbild-settings.php"
 	"includes/class-lichtbild-migration.php"
-	"includes/class-lichtbild-migration-screen.php"
+	"includes/class-lichtbild-metabox-editor.php"
 	"includes/class-lichtbild-editor.php"
 	"includes/class-lichtbild-album-editor.php"
 	"readme.txt"
