@@ -18,6 +18,23 @@ landed before anything was deployed, so the two shipped together as 26.8.4.
 > at the time. Nothing else about those entries was altered: the dates, the counts, the measured
 > numbers and the reasoning are as they were written.
 
+## [Unreleased]
+
+### Fixed
+- Album saves keep separate covers and captions for repeated galleries when the editor
+  cannot edit the gallery. Removed gallery images no longer appear as album covers.
+- A failed gallery or album save reports the failure. Shared tags stay unchanged if the
+  gallery could not be saved. Saving an unchanged record preserves its migration state.
+- A failed tag update identifies the image. Titles and alt text match when opening a
+  photograph from the grid or a direct link.
+- The small directory icon shows all five tiles.
+- Setup refreshes permalink rules after retrying incomplete storage choices. Migration
+  stops if it cannot list the records.
+- Numeric shortcode slugs resolve by name. Block conversion leaves shortcodes with a slug
+  or a page selection intact.
+- Multiple grids share one lightbox. Captions keep literal markup, fractional exposure
+  times retain their value, and the share menu offers manual copying if the clipboard fails.
+
 ## [26.11.1] - 2026-11-27
 
 ### Fixed

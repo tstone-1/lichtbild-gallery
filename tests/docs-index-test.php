@@ -99,6 +99,14 @@ foreach ( $corpus as $rel ) {
 		continue;
 	}
 
+	preg_match_all( '#\]\(([A-Za-z0-9._/-]+\.md)\)#', $body, $targets );
+	foreach ( array_unique( $targets[1] ) as $target ) {
+		if ( ! is_file( dirname( $path ) . '/' . $target ) ) {
+			printf( "  [FAIL] %s has a broken link to %s\n", $rel, $target );
+			$ok = false;
+		}
+	}
+
 	$bodies[ $rel ] = $body;
 }
 
@@ -153,8 +161,10 @@ function lichtbild_index_titles( $text ) {
 	foreach ( $blocks as $block ) {
 		$flat = trim( preg_replace( '/\s+/', ' ', $block ) );
 
-		if ( preg_match( '/^- \*(?!\*)(.+?)\*(?!\*) \x{2014} /u', $flat, $m ) ) {
+		if ( preg_match( '/^- \*(?!\*)(.+?)\*(?!\*) (?:\x{2014}|-) /u', $flat, $m ) ) {
 			$titles[] = $m[1];
+		} else {
+			throw new RuntimeException( 'Malformed index entry: ' . $flat );
 		}
 	}
 

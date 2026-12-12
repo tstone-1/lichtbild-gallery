@@ -117,12 +117,13 @@ cursor.execute(
     f"""SELECT post_name, post_content FROM {prefix}posts
         WHERE post_status = 'publish' AND post_type IN ('post', 'page')
           AND (post_content LIKE '%%[envira-gallery%%' OR post_content LIKE '%%[lichtbild-gallery%%'
-               OR post_content LIKE '%%[envira-album%%' OR post_content LIKE '%%[lichtbild-album%%')
+               OR post_content LIKE '%%[envira-album%%' OR post_content LIKE '%%[lichtbild-album%%'
+               OR post_content LIKE '%%wp:lichtbild/gallery%%' OR post_content LIKE '%%wp:lichtbild/album%%')
         ORDER BY post_name"""
 )
 embed = 0
 for slug, content in cursor.fetchall():
-    if slug and re.search(r"\[(envira|lichtbild)-(gallery|album)", content or ""):
+    if slug and re.search(r"(?:\[(?:envira|lichtbild)-|<!--\s*wp:lichtbild/)(?:gallery|album)\b", content or ""):
         urls.append(f"{site}/{slug}/")
         embed += 1
 

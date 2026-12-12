@@ -122,7 +122,7 @@ class Lichtbild_Shortcode {
 			return '';
 		}
 
-		$gallery = $this->repository->gallery( $reference );
+		$gallery = $this->repository->gallery( $reference, '' === $atts['id'] );
 
 		if ( null === $gallery || ! $this->repository->is_viewable( $gallery->id() ) ) {
 			return '';
@@ -154,7 +154,7 @@ class Lichtbild_Shortcode {
 			return '';
 		}
 
-		$album = $this->repository->album( $reference );
+		$album = $this->repository->album( $reference, '' === $atts['id'] );
 
 		if ( null === $album || ! $this->repository->is_viewable( $album->id() ) ) {
 			return '';

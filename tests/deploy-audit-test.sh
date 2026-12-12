@@ -253,7 +253,7 @@ D="$(make_trees g)"
 LC_ALL=C tr 'A' 'B' < "$D/local/$VICTIM" > "$D/ref/$VICTIM"
 
 before="$(shasum "$D/local/tools/deploy.sh" | cut -d' ' -f1)"
-perl -0pi -e 's/\t\tremote_sum="\$\(shasum "\$src" \| cut -d. . -f1\)"/\t\tremote_sum="\$local_sum"/' \
+perl -0pi -e 's/\t\tremote_sum="\$\(file_digest "\$src"\)"/\t\tremote_sum="\$local_sum"/' \
 	"$D/local/tools/deploy.sh"
 after="$(shasum "$D/local/tools/deploy.sh" | cut -d' ' -f1)"
 

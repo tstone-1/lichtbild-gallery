@@ -24,6 +24,7 @@ import json
 import pathlib
 import ssl
 import sys
+import tempfile
 
 import phpserialize
 import pymysql
@@ -76,7 +77,7 @@ c = con.cursor()
 c.execute(
     f"""SELECT p.ID, p.post_title, p.post_status, p.post_name, p.post_password, m.meta_value
         FROM {p}posts p JOIN {p}postmeta m ON m.post_id = p.ID
-        WHERE p.post_type = 'envira' AND m.meta_key = '_eg_gallery_data'
+        WHERE p.post_type IN ('envira', 'lichtbild_gallery') AND m.meta_key = '_eg_gallery_data'
         ORDER BY p.ID"""
 )
 
@@ -108,7 +109,7 @@ for gid, title, status, name, password, blob in c.fetchall():
 c.execute(
     f"""SELECT p.ID, p.post_title, p.post_status, p.post_password, m.meta_value
         FROM {p}posts p JOIN {p}postmeta m ON m.post_id = p.ID
-        WHERE p.post_type = 'envira_album' AND m.meta_key = '_eg_album_data'
+        WHERE p.post_type IN ('envira_album', 'lichtbild_album') AND m.meta_key = '_eg_album_data'
         ORDER BY p.ID"""
 )
 albums = [
@@ -152,7 +153,7 @@ for start in range(0, len(ids), 500):
         f"""SELECT r.object_id, t.slug, t.name FROM {p}term_relationships r
             JOIN {p}term_taxonomy tt ON tt.term_taxonomy_id = r.term_taxonomy_id
             JOIN {p}terms t ON t.term_id = tt.term_id
-            WHERE tt.taxonomy = 'envira-tag' AND r.object_id IN ({holes})""",
+            WHERE tt.taxonomy IN ('envira-tag', 'lichtbild_tag') AND r.object_id IN ({holes})""",
         chunk,
     )
     for oid, slug, name in c.fetchall():
@@ -164,16 +165,23 @@ c.execute(f"SELECT option_value FROM {p}options WHERE option_name = 'siteurl'")
 siteurl = c.fetchone()[0]
 con.close()
 
-OUT.write_text(
-    json.dumps(
-        {
-            "siteurl": siteurl,
-            "galleries": galleries,
-            "albums": albums,
-            "attachments": attachments,
-        }
-    )
-)
+# The suite starts from legacy records. A migrated site retains those under the
+# renamed types, while a site created in Lichtbild has no such fixture to export.
+if not galleries or not attachment_ids:
+    sys.exit("[ERROR] no legacy gallery images, preserving the previous fixture")
+
+with tempfile.NamedTemporaryFile(dir=HERE, prefix=OUT.name + ".", delete=False) as staged:
+    path = pathlib.Path(staged.name)
+try:
+    path.write_text(json.dumps({
+        "siteurl": siteurl,
+        "galleries": galleries,
+        "albums": albums,
+        "attachments": attachments,
+    }), encoding="utf-8")
+    path.replace(OUT)
+finally:
+    path.unlink(missing_ok=True)
 
 missing = [i for i in ids if i not in attachments]
 print(f"galleries={len(galleries)} albums={len(albums)} attachments={len(attachments)}")

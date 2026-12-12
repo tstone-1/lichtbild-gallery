@@ -784,19 +784,16 @@ $albums[] = lichtbild_fixture_album(
 	)
 );
 
-// 201 - the same gallery listed twice, and both settings switched off. The storage allows a
-// duplicate and the editor can create one; the renderer used to look members up by ID and so
-// rendered the first entry's cover and caption for both. Titles and counts are off because
-// both were stored, both varied between the real albums, and the renderer showed them
-// unconditionally anyway — a record carrying a choice nothing read.
+// 201 - both display settings off. The legacy map is keyed by gallery ID.
+// Repeated occurrences are tested after editing, in the ordered Lichtbild list.
 $albums[] = lichtbild_fixture_album(
 	201,
-	'Album with a repeated member',
+	'Album without titles or counts',
 	array(
 		103 => lichtbild_fixture_member( 103, 1302 ),
 		104 => lichtbild_fixture_member( 104, 1403 ),
 	),
-	array( '103', '104', '103' ),
+	array( '103', '104' ),
 	array(
 		'type'                => 'album',
 		'columns'             => '2',
@@ -820,21 +817,21 @@ $albums[] = lichtbild_fixture_album(
 
 $out = isset( $argv[1] ) ? $argv[1] : __DIR__ . '/fixture-synthetic.json';
 
-// Pretty-printed with unescaped slashes and unicode, because this file is committed and a
-// reviewer has to be able to read a diff of it. The exporter writes its own compactly for the
-// opposite reason: nobody reads six megabytes.
-file_put_contents(
-	$out,
-	json_encode(
-		array(
-			'siteurl'     => 'https://example.com',
-			'galleries'   => $galleries,
-			'albums'      => $albums,
-			'attachments' => $attachments,
-		),
-		JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
-	) . "\n"
-);
+// The generated file is ignored. Refuse an incomplete write before reporting success.
+$json = json_encode(
+	array(
+		'siteurl'     => 'https://example.com',
+		'galleries'   => $galleries,
+		'albums'      => $albums,
+		'attachments' => $attachments,
+	),
+	JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+) . "\n";
+
+if ( strlen( $json ) !== file_put_contents( $out, $json ) ) {
+	fwrite( STDERR, "[ERROR] could not write fixture: $out\n" );
+	exit( 1 );
+}
 
 $items_total = 0;
 

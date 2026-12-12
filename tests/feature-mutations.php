@@ -12,6 +12,8 @@
 
 ini_set( 'display_errors', 'stderr' );
 
+require_once __DIR__ . '/mutation-runner.php';
+
 $root = dirname( __DIR__ ) . '/';
 
 $mutations = array(
@@ -164,7 +166,6 @@ $problems = 0;
 foreach ( $mutations as $mutation ) {
 	$path     = $root . $mutation['file'];
 	$original = (string) file_get_contents( $path );
-	$before   = md5( $original );
 	$found    = substr_count( $original, $mutation['find'] );
 
 	if ( 1 !== $found ) {
@@ -174,26 +175,20 @@ foreach ( $mutations as $mutation ) {
 	}
 
 	$changed = str_replace( $mutation['find'], $mutation['replace'], $original );
-	file_put_contents( $path, $changed );
+	$result  = lichtbild_run_mutant( $path, $original, $changed, static fn() => lichtbild_feature_test( $mutation['test'] ) );
 
-	$result = lichtbild_feature_test( $mutation['test'] );
-
-	file_put_contents( $path, $original );
-
-	$restored = md5( (string) file_get_contents( $path ) ) === $before;
-	$landed   = md5( $changed ) !== $before;
 	// The named assertion itself must fail. A passing line with this label plus an
 	// unrelated failure elsewhere is not evidence that this guard is covered.
 	$killed   = 0 !== $result['status']
 		&& 1 === preg_match( '/^\[FAIL\]\h+' . preg_quote( $mutation['expect'], '/' ) . '(?=\h|$)/m', $result['output'] );
 
-	if ( $landed && $restored && $killed ) {
+	if ( $killed ) {
 		printf( "[OK]   %s killed: %s\n", $mutation['id'], $mutation['expect'] );
 		continue;
 	}
 
 	printf( "[FAIL] %s %s\n", $mutation['id'], $mutation['expect'] );
-	printf( "       landed=%s restored=%s status=%d\n", $landed ? 'yes' : 'no', $restored ? 'yes' : 'no', $result['status'] );
+	printf( "       status=%d\n", $result['status'] );
 	$problems++;
 }
 

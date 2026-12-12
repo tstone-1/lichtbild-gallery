@@ -10,14 +10,13 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Owns the plugin's styles and scripts.
  *
- * Assets are registered on every request but enqueued only once a gallery has actually
- * been rendered, so a page with no gallery on it loads none of this. Envira enqueued its
- * stylesheet site-wide, which is a meaningful cost on a site where most pages are text.
+ * A recognised shortcode can request assets before the first paint. Rendering also
+ * requests them for blocks, templates and widgets.
  */
 class Lichtbild_Assets {
 
 	/**
-	 * Whether a gallery has been rendered on this request.
+	 * Whether this request has already enqueued the gallery assets.
 	 *
 	 * @var bool
 	 */
@@ -49,7 +48,7 @@ class Lichtbild_Assets {
 	 * dependency is dropped silently by `WP_Styles`; there is no warning to notice.
 	 *
 	 * Registering is not enqueueing. Nothing below puts a byte on a page: `need_gallery()` is
-	 * still the only thing that does, and it is still only called once a gallery has rendered.
+	 * still the only thing that does, including on early shortcode detection.
 	 *
 	 * @return void
 	 */

@@ -309,14 +309,16 @@ class Lichtbild_Album_Editor extends Lichtbild_Metabox_Editor {
 
 		echo '</p>';
 
-		echo '<label><span>' . esc_html__( 'Cover', 'lichtbild-gallery' ) . '</span>';
-		echo '<select class="lichtbild-editor__cover" name="' . esc_attr( $name . '[cover_id]' ) . '">';
-		$this->render_cover_options( $gallery, $cover_id );
-		echo '</select></label>';
+		if ( ! $denied ) {
+			echo '<label><span>' . esc_html__( 'Cover', 'lichtbild-gallery' ) . '</span>';
+			echo '<select class="lichtbild-editor__cover" name="' . esc_attr( $name . '[cover_id]' ) . '">';
+			$this->render_cover_options( $gallery, $cover_id );
+			echo '</select></label>';
 
-		echo '<label><span>' . esc_html__( 'Caption', 'lichtbild-gallery' ) . '</span>';
-		echo '<input type="text" name="' . esc_attr( $name . '[caption]' ) . '" value="' . esc_attr( $caption ) . '" />';
-		echo '</label>';
+			echo '<label><span>' . esc_html__( 'Caption', 'lichtbild-gallery' ) . '</span>';
+			echo '<input type="text" name="' . esc_attr( $name . '[caption]' ) . '" value="' . esc_attr( $caption ) . '" />';
+			echo '</label>';
+		}
 
 		echo '</div>';
 
@@ -530,11 +532,15 @@ class Lichtbild_Album_Editor extends Lichtbild_Metabox_Editor {
 
 		// The values were unslashed above; `store_album()` slashes them again for the metadata
 		// layer, for the reason `Lichtbild_Repository::store_gallery()` gives.
-		Lichtbild_Repository::store_album(
+		$stored = Lichtbild_Repository::store_album(
 			$post_id,
 			Lichtbild_Album_Config::sanitize( $settings ),
 			$this->collect_items( $submitted, $order, $post_id )
 		);
+
+		if ( false === $stored ) {
+			wp_die( esc_html__( 'The album could not be saved. Please try again.', 'lichtbild-gallery' ) );
+		}
 	}
 
 	/**
@@ -556,11 +562,12 @@ class Lichtbild_Album_Editor extends Lichtbild_Metabox_Editor {
 		// Editor's gallery -- which is the twin of what the gallery editor's `$held` map fixed.
 		$held = array();
 
-		foreach ( $this->record( $post_id )['items'] as $stored_item ) {
+		foreach ( $this->record( $post_id )['items'] as $index => $stored_item ) {
 			$stored_id = isset( $stored_item['id'] ) ? (int) $stored_item['id'] : 0;
 
-			if ( $stored_id > 0 && ! isset( $held[ $stored_id ] ) ) {
-				$held[ $stored_id ] = array(
+			// A gallery can occur more than once, with a different cover on each row.
+			if ( $stored_id > 0 ) {
+				$held[ 'i' . (int) $index ] = array(
 					'id'       => $stored_id,
 					'cover_id' => isset( $stored_item['cover_id'] ) ? (int) $stored_item['cover_id'] : 0,
 					'caption'  => isset( $stored_item['caption'] ) && is_string( $stored_item['caption'] ) ? $stored_item['caption'] : '',
@@ -568,7 +575,7 @@ class Lichtbild_Album_Editor extends Lichtbild_Metabox_Editor {
 			}
 		}
 
-		foreach ( $this->ordered_rows( $submitted, $order ) as $row ) {
+		foreach ( $this->ordered_rows( $submitted, $order ) as $key => $row ) {
 			$gallery_id = isset( $row['id'] ) ? (int) $row['id'] : 0;
 
 			// The save guard authorised the ALBUM. It says nothing about the galleries the
@@ -583,8 +590,8 @@ class Lichtbild_Album_Editor extends Lichtbild_Metabox_Editor {
 			// where the submission puts it, as it was stored: the cover and caption the screen
 			// could not offer for editing are not taken from the request either.
 			if ( $gallery_id > 0 && ! current_user_can( 'edit_post', $gallery_id ) ) {
-				if ( isset( $held[ $gallery_id ] ) ) {
-					$items[] = $held[ $gallery_id ];
+				if ( isset( $held[ $key ] ) && $gallery_id === $held[ $key ]['id'] ) {
+					$items[] = $held[ $key ];
 				}
 
 				continue;

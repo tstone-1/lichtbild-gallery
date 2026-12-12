@@ -11,7 +11,9 @@
 
 // phpcs:disable
 
+$GLOBALS['lichtbild_live_checks'] = 0;
 function out( $label, $ok, $detail = '' ) {
+	++$GLOBALS['lichtbild_live_checks'];
 	printf( "%-8s %-50s %s\n", $ok ? '[OK]' : '[FAIL]', $label, $detail );
 
 	if ( ! $ok ) {
@@ -355,6 +357,6 @@ out(
 
 $failed = isset( $GLOBALS['lichtbild_live_failed'] ) ? $GLOBALS['lichtbild_live_failed'] : 0;
 
-printf( "\nchecks: 13, failing: %d\n", $failed );
+printf( "\nchecks: %d, failing: %d\n", $GLOBALS['lichtbild_live_checks'], $failed );
 
 exit( $failed > 0 ? 1 : 0 );

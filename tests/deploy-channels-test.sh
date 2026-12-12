@@ -80,6 +80,11 @@ work="$TMP/extra"; mkdir -p "$work"
   && zip -qr "$TMP/extra.zip" lichtbild-gallery )
 expect "a file only in the directory is a difference" 1 "[ONLY THERE] not-from-here.php" "$TMP/extra.zip"
 
+mkdir -p "$work/lichtbild-gallery/tools"
+printf 'excluded' > "$work/lichtbild-gallery/tools/deploy.sh"
+( cd "$work" && zip -qr "$TMP/excluded.zip" lichtbild-gallery )
+expect "an excluded local file is still extra" 1 "[ONLY THERE] tools/deploy.sh" "$TMP/excluded.zip"
+
 # 3. a shipped file missing from the directory build, and NOT one of the by-design ones.
 work="$TMP/gone"; mkdir -p "$work"
 ( cd "$work" && unzip -q "$base" && rm lichtbild-gallery/includes/class-lichtbild-item.php \

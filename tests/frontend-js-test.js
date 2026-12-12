@@ -264,7 +264,7 @@ function gridLink( id, width = 800, height = 600, key = '', caption = '' ) {
 	};
 }
 
-function frontend( overrides = {} ) {
+function frontend( overrides = {}, duplicate = false, clipboard = null ) {
 	const requests = [];
 	const opened = [];
 	const instances = [];
@@ -297,14 +297,20 @@ function frontend( overrides = {} ) {
 		addEventListener( type, handler ) { this[ type ] = handler; },
 		contains: () => true
 	};
+	const second = { ...root };
 	const document = {
 		readyState: 'complete',
-		querySelectorAll: () => [ root ],
-		createElement: () => ( { setAttribute() {} } )
+		querySelectorAll: () => duplicate ? [ root, second ] : [ root ],
+		createElement: () => ( {
+			setAttribute() {}, classList: classList(), children: [],
+			appendChild( child ) { this.children.push( child ); },
+			addEventListener( type, fn ) { this[ type ] = fn; }
+		} )
 	};
 	const window = {
 		LichtbildSettings: { ajaxUrl: 'https://example.invalid/ajax', i18n: { loadFailed: 'Load failed' } },
-		location: { hash: '' },
+		location: { hash: duplicate ? '#lichtbild-1-i10' : '' },
+		prompt( label, url ) { this.manual = url; },
 		fetch( url ) {
 			return new Promise( ( resolve, reject ) => requests.push( {
 				query: new URL( url ).searchParams,
@@ -326,9 +332,9 @@ function frontend( overrides = {} ) {
 	if ( source.split( importCall ).length !== 2 ) {
 		throw new Error( 'Expected exactly one dynamic import seam' );
 	}
-	vm.runInNewContext( source.replace( importCall, 'window.loadModule()' ), { window, document, URLSearchParams } );
+	vm.runInNewContext( source.replace( importCall, 'window.loadModule()' ), { window, document, URLSearchParams, navigator: { clipboard } } );
 	return {
-		gallery: root.lichtbildGallery, root, wrap, buttons, requests, opened, instances, window,
+		gallery: root.lichtbildGallery, second, document, root, wrap, buttons, requests, opened, instances, window,
 		clickTag( slug ) { bar.click( { target: { closest: () => buttons.find( button => button.slug === slug ) } } ); }
 	};
 }
@@ -338,6 +344,29 @@ const pageResult = ( html = 'new grid' ) => ( { html: html, nav: 'new nav', page
 const itemResult = id => ( { items: [ { id: id, src: 'https://example.invalid/image.jpg', width: 800, height: 600 } ] } );
 
 async function checkFrontendState() {
+	const pair = frontend( { pagination: false }, true );
+	await settled();
+	check( 'one deep link across repeated grids opens one viewer', pair.opened.length === 1 && !! pair.second.lichtbildGallery );
+	pair.instances[ 0 ].destroy();
+	pair.second.lichtbildGallery.open( pair.root.links[ 0 ] );
+	await settled();
+	check( 'second grid opens after first closes', pair.opened.length === 2 );
+
+	for ( const clipboard of [ null, { writeText: () => Promise.reject( new Error( 'denied' ) ) } ] ) {
+		const share = frontend( { networks: [] }, false, clipboard );
+		const element = share.document.createElement();
+		share.gallery.permalinkFor = () => 'https://example.invalid/#photo';
+		share.gallery.registerShare( {
+			ui: { registerElement: entry => entry.onInit( element ) },
+			on() {}, currSlide: { data: {} }, options: {}
+		} );
+		const event = { stopPropagation() {}, target: { closest: () => null } };
+		element.click( event );
+		element.children[ 0 ].children[ 0 ].children[ 0 ].click( event );
+		await settled();
+		check( 'manual copy when clipboard is ' + ( clipboard ? 'denied' : 'absent' ), share.window.manual === 'https://example.invalid/#photo' );
+	}
+
 	for ( const prefix of [ 'lichtbild', 'atelier', 'tivira' ] ) {
 		const linked = frontend( { pagination: false } );
 		linked.window.location.hash = '#' + prefix + '-1-i10';

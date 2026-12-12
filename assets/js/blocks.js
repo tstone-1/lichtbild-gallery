@@ -381,6 +381,14 @@
 					{
 						type: 'shortcode',
 						tag: tag,
+						// Only transform references the ID-only block can reproduce.
+						isMatch: function ( attrs ) {
+							return Object.keys( attrs.named ).length === 1 &&
+								/^[0-9]+$/.test( attrs.named.id ) &&
+								Number.isSafeInteger( Number( attrs.named.id ) ) &&
+								Number( attrs.named.id ) > 0 &&
+								! ( attrs.numeric && attrs.numeric.length );
+						},
 						attributes: {
 							id: {
 								type: 'number',

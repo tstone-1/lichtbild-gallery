@@ -186,6 +186,15 @@ remote_size() {
 	printf '%s' "$out"
 }
 
+file_digest() {
+	local hash
+	hash="$(shasum -a 256 < "$1")" && [[ "$hash" =~ ^[0-9a-f]{64}[[:space:]] ]] || {
+		echo "[ERROR] could not compute SHA-256 for $1" >&2
+		return 1
+	}
+	printf '%s' "${hash%% *}"
+}
+
 remote_digest() {
 	# The only statement that establishes what is on the server. Downloads it back rather than
 	# trusting anything the upload reported.
@@ -194,7 +203,7 @@ remote_digest() {
 		return
 	}
 
-	shasum "$WORK/verify.bin" | cut -d' ' -f1
+	file_digest "$WORK/verify.bin"
 }
 
 # Replacement is the publication boundary: never delete the live file first. A server
@@ -214,7 +223,7 @@ check_atomic_replace() {
 	local probe=".lichtbild-$(basename "$WORK")" want got result=0
 	printf 'old\n' > "$WORK/old.bin"
 	printf 'new\n' > "$WORK/new.bin"
-	want="$(shasum "$WORK/new.bin" | cut -d' ' -f1)"
+	want="$(file_digest "$WORK/new.bin")" || return 2
 	ftp -T "$WORK/old.bin" "ftp://$HOST$REMOTE_DIR/$probe-old.tmp" >/dev/null 2>&1 &&
 		ftp -T "$WORK/new.bin" "ftp://$HOST$REMOTE_DIR/$probe-new.tmp" >/dev/null 2>&1 &&
 		rename_remote "$probe-new.tmp" "$probe-old.tmp" || result=1
@@ -235,7 +244,7 @@ check_atomic_replace() {
 put_chunked() {
 	local rel="$1" local_path="$ROOT/$1" want got expected piece n=0 attempt
 	local staged="$1.lichtbild-$(basename "$WORK").tmp"
-	want="$(shasum "$local_path" | cut -d' ' -f1)"
+	want="$(file_digest "$local_path")" || return 2
 
 	rm -rf "$WORK/pieces"
 	mkdir -p "$WORK/pieces"
@@ -665,7 +674,7 @@ cmd_audit() {
 
 	while IFS= read -r rel; do
 		[ -z "$rel" ] && continue
-		local_sum="$(shasum "$ROOT/$rel" | cut -d' ' -f1)"
+		local_sum="$(file_digest "$ROOT/$rel")" || return 2
 		src="$WORK/audit.bin"
 		rm -f "$src"
 
@@ -719,7 +728,7 @@ cmd_audit() {
 			surprising=$((surprising + 1))
 		fi
 
-		remote_sum="$(shasum "$src" | cut -d' ' -f1)"
+		remote_sum="$(file_digest "$src")" || return 2
 
 		if [ "$local_sum" = "$remote_sum" ]; then
 			same=$((same + 1))
@@ -1070,7 +1079,7 @@ cmd_channels() {
 
 	published="$tmp/published"
 	mkdir -p "$published"
-	unzip -q "$zip" -d "$published"
+	unzip -q "$zip" -d "$published" || return 2
 
 	[ -d "$published/$SLUG" ] || {
 		echo "[ERROR] the published archive has no $SLUG/ directory at its root" >&2
@@ -1116,8 +1125,8 @@ cmd_channels() {
 			continue
 		fi
 
-		want="$(shasum -a 256 "$ROOT/$rel" | cut -d' ' -f1)"
-		got="$(shasum -a 256 "$published/$SLUG/$rel" | cut -d' ' -f1)"
+		want="$(file_digest "$ROOT/$rel")" || return 2
+		got="$(file_digest "$published/$SLUG/$rel")" || return 2
 
 		if [ "$want" != "$got" ]; then
 			printf '  [DIFFERS]    %s\n' "$rel"
@@ -1127,13 +1136,15 @@ cmd_channels() {
 
 	# The other direction. A file the directory ships and the deploy does not is how an update
 	# adds something to the site that no deploy would ever have put there.
+	local archive_files
+	archive_files="$(find "$published/$SLUG" -type f | sort)" || return 2
 	while IFS= read -r rel; do
-		rel="${rel#./}"
-		[ -f "$ROOT/$rel" ] || {
+		rel="${rel#"$published/$SLUG/"}"
+		if in_server_extra "$rel" || ! grep -Fxq -- "$rel" <<< "$listing"; then
 			printf '  [ONLY THERE] %s\n' "$rel"
 			only_there=$((only_there + 1))
-		}
-	done < <(cd "$published/$SLUG" && find . -type f | sort)
+		fi
+	done <<< "$archive_files"
 
 	echo
 	printf 'compared %d shipped file(s): %d differing, %d only here, %d only in the directory, %d by design\n' \
@@ -1225,7 +1236,7 @@ cmd_push() {
 
 	for rel in "${UPLOAD_ORDER[@]}"; do
 		local want got
-		want="$(shasum "$ROOT/$rel" | cut -d' ' -f1)"
+		want="$(file_digest "$ROOT/$rel")" || return 2
 		got="$(remote_digest "$rel")"
 
 		if [ "$want" = "$got" ]; then

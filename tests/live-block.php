@@ -259,14 +259,16 @@ wp_set_current_user( $was_user );
 wp_update_post( array( 'ID' => $target, 'post_password' => $original_password ) );
 clean_post_cache( $target );
 
+wp_set_current_user( 0 );
 $open     = do_blocks( '<!-- wp:lichtbild/gallery {"id":' . $target . '} /-->' );
+wp_set_current_user( $was_user );
 $restored = get_post( $target );
 
 out(
 	'a protected gallery renders nothing through the block',
 	! is_wp_error( $protected_update )
 		&& '' === trim( $locked )
-		&& '' !== trim( $open )
+		&& str_contains( $open, 'lichtbild-wrap' )
 		&& $restored instanceof WP_Post
 		&& $original_password === (string) $restored->post_password,
 	sprintf( 'protected %d bytes, control %d bytes; password restored: %s', strlen( trim( $locked ) ), strlen( trim( $open ) ), $restored instanceof WP_Post && $original_password === (string) $restored->post_password ? 'yes' : 'NO' )

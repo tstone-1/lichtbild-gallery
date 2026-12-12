@@ -61,39 +61,6 @@ require LICHTBILD_DIR . 'includes/class-lichtbild-block.php';
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The minimum of `WP_Error` this endpoint can distinguish.
- */
-class WP_Error {
-
-	/**
-	 * The error code.
-	 *
-	 * @var string
-	 */
-	public $code;
-
-	/**
-	 * Builds the error.
-	 *
-	 * @param string $code Error code.
-	 */
-	public function __construct( $code = 'error' ) {
-		$this->code = $code;
-	}
-}
-
-/**
- * Reports whether a value is a `WP_Error`.
- *
- * @param mixed $thing Value to test.
- *
- * @return bool True for a WP_Error.
- */
-function is_wp_error( $thing ) {
-	return $thing instanceof WP_Error;
-}
-
-/**
  * Inserts a post, recording what it was asked for.
  *
  * Models the one thing about core's version that this endpoint's correctness depends on: it

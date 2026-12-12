@@ -120,6 +120,7 @@ class Lichtbild_Ajax {
 				continue;
 			}
 
+			// These fields use textContent. Match the grid's single attribute decode.
 			$entry = array(
 				'src'    => $source['url'],
 				'srcset' => $source['srcset'],
@@ -127,8 +128,8 @@ class Lichtbild_Ajax {
 				'height' => $source['height'],
 				'id'     => $item->id(),
 				'key'    => $gallery->item_key( $item ),
-				'title'  => $item->title(),
-				'alt'    => $item->alt(),
+				'title'  => html_entity_decode( $item->title(), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'alt'    => html_entity_decode( $item->alt(), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
 			);
 
 			$caption = $item->caption();

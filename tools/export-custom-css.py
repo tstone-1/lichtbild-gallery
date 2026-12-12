@@ -34,8 +34,6 @@ import re
 import ssl
 import sys
 
-import phpserialize
-import pymysql
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "tests" / ".db.json"
@@ -71,6 +69,8 @@ def comment_safe(text: str) -> str:
 
 def unpack(meta) -> dict:
     """Unserialises one PHP-serialised meta value, or returns {} if it cannot be read."""
+    import phpserialize
+
     try:
         value = phpserialize.loads(
             meta.encode("utf-8") if isinstance(meta, str) else meta,
@@ -107,117 +107,125 @@ def choose(envira: str, lichtbild: str, migrated: bool):
     return "", "", False
 
 
-if not CONFIG.exists():
-    sys.exit(f"[ERROR] {CONFIG} not found; it holds the live database credentials and is gitignored")
+def main():
+    """Only explicit CLI invocation may read configuration or connect."""
+    import pymysql
 
-cfg = json.loads(CONFIG.read_text())
-prefix = cfg["PREFIX"]
+    if not CONFIG.exists():
+        sys.exit(f"[ERROR] {CONFIG} not found; it holds the live database credentials and is gitignored")
 
-# Verified TLS is required, not merely preferred. With no TLS argument pymysql attempts TLS,
-# accepts any certificate, and falls back to plaintext if the server offers none, and this
-# connection crosses the internet to the production database. An SSLContext makes pymysql
-# refuse a server without TLS and check the certificate and hostname. A host whose MySQL
-# certificate is self-signed names that certificate (or its CA) as "ca" in tests/.db.json.
-connection = pymysql.connect(
-    host=cfg["host"],
-    ssl=ssl.create_default_context(cafile=cfg.get("ca")),
-    user=cfg["DB_USER"],
-    password=cfg["DB_PASSWORD"],
-    database=cfg["DB_NAME"],
-    charset=cfg.get("DB_CHARSET", "utf8mb4"),
-)
-cursor = connection.cursor()
+    cfg = json.loads(CONFIG.read_text())
+    prefix = cfg["PREFIX"]
 
-cursor.execute(
-    f"SELECT option_value FROM {prefix}options WHERE option_name = 'lichtbild_schema_version'"
-)
-row = cursor.fetchone()
-migrated = bool(row) and int(row[0]) >= 2
-
-# Both records, in one pass, keyed by post. Selecting on the meta keys rather than on a post type
-# is deliberate: the post type is `envira` before the migration and `lichtbild_gallery` after, and
-# the whole point of this script is to work in both states.
-cursor.execute(
-    f"""SELECT m.post_id, p.post_title, p.post_name, m.meta_key, m.meta_value
-        FROM {prefix}postmeta m
-        JOIN {prefix}posts p ON p.ID = m.post_id
-        WHERE m.meta_key IN ('_eg_gallery_data', '_lichtbild_gallery')
-        ORDER BY m.post_id"""
-)
-rows = cursor.fetchall()
-
-if not rows:
-    sys.exit(
-        "[ERROR] no gallery records of either kind. That is not a site without custom CSS, it is "
-        "a query that matched nothing -- check the table prefix in tests/.db.json."
+    # Verified TLS is required, not merely preferred. With no TLS argument pymysql attempts TLS,
+    # accepts any certificate, and falls back to plaintext if the server offers none, and this
+    # connection crosses the internet to the production database. An SSLContext makes pymysql
+    # refuse a server without TLS and check the certificate and hostname. A host whose MySQL
+    # certificate is self-signed names that certificate (or its CA) as "ca" in tests/.db.json.
+    connection = pymysql.connect(
+        host=cfg["host"],
+        ssl=ssl.create_default_context(cafile=cfg.get("ca")),
+        user=cfg["DB_USER"],
+        password=cfg["DB_PASSWORD"],
+        database=cfg["DB_NAME"],
+        charset=cfg.get("DB_CHARSET", "utf8mb4"),
     )
+    cursor = connection.cursor()
 
-galleries: dict[int, dict] = {}
-
-for post_id, title, slug, meta_key, meta_value in rows:
-    entry = galleries.setdefault(
-        int(post_id), {"title": title or slug or post_id, "envira": "", "lichtbild": ""}
+    cursor.execute(
+        f"SELECT option_value FROM {prefix}options WHERE option_name = 'lichtbild_schema_version'"
     )
-    record = unpack(meta_value)
+    row = cursor.fetchone()
+    migrated = bool(row) and int(row[0]) >= 2
 
-    if meta_key == "_eg_gallery_data":
-        config = record.get("config") or {}
-        entry["envira"] = rewrite(str(config.get("custom_css") or "").strip())
-    else:
-        settings = record.get("settings") or {}
-        entry["lichtbild"] = str(settings.get("custom_css") or "").strip()
+    # Both records, in one pass, keyed by post. Selecting on the meta keys rather than on a post type
+    # is deliberate: the post type is `envira` before the migration and `lichtbild_gallery` after, and
+    # the whole point of this script is to work in both states.
+    cursor.execute(
+        f"""SELECT m.post_id, p.post_title, p.post_name, m.meta_key, m.meta_value
+            FROM {prefix}postmeta m
+            JOIN {prefix}posts p ON p.ID = m.post_id
+            WHERE m.meta_key IN ('_eg_gallery_data', '_lichtbild_gallery')
+            ORDER BY m.post_id"""
+    )
+    rows = cursor.fetchall()
 
-blocks: list[tuple[int, str, str, str]] = []
-conflicts: list[int] = []
-
-for post_id, entry in sorted(galleries.items()):
-    envira, lichtbild = entry["envira"], entry["lichtbild"]
-    chosen, source, conflict = choose(envira, lichtbild, migrated)
-
-    if not chosen:
-        continue
-
-    if conflict:
-        conflicts.append(post_id)
-        source += " -- DIFFERS from the other copy, printed below"
-
-    blocks.append((post_id, str(entry["title"]), chosen, source))
-
-    if conflict:
-        other = envira if chosen == lichtbild else lichtbild
-        blocks.append(
-            (post_id, str(entry["title"]), other, "the other copy, for comparison -- DELETE ONE")
+    if not rows:
+        sys.exit(
+            "[ERROR] no gallery records of either kind. That is not a site without custom CSS, it is "
+            "a query that matched nothing -- check the table prefix in tests/.db.json."
         )
 
-# Say what was examined, not only what was found: "no gallery has custom CSS" and "the field was
-# never read" produce identical output, and only one of them is good news.
-print(
-    f"[INFO] {len(galleries)} galleries examined ({'migrated' if migrated else 'v1'} site), "
-    f"{len({b[0] for b in blocks})} carry custom CSS",
-    file=sys.stderr,
-)
+    galleries: dict[int, dict] = {}
 
-if conflicts:
+    for post_id, title, slug, meta_key, meta_value in rows:
+        entry = galleries.setdefault(
+            int(post_id), {"title": title or slug or post_id, "envira": "", "lichtbild": ""}
+        )
+        record = unpack(meta_value)
+
+        if meta_key == "_eg_gallery_data":
+            config = record.get("config") or {}
+            entry["envira"] = rewrite(str(config.get("custom_css") or "").strip())
+        else:
+            settings = record.get("settings") or {}
+            entry["lichtbild"] = str(settings.get("custom_css") or "").strip()
+
+    blocks: list[tuple[int, str, str, str]] = []
+    conflicts: list[int] = []
+
+    for post_id, entry in sorted(galleries.items()):
+        envira, lichtbild = entry["envira"], entry["lichtbild"]
+        chosen, source, conflict = choose(envira, lichtbild, migrated)
+
+        if not chosen:
+            continue
+
+        if conflict:
+            conflicts.append(post_id)
+            source += " -- DIFFERS from the other copy, printed below"
+
+        blocks.append((post_id, str(entry["title"]), chosen, source))
+
+        if conflict:
+            other = envira if chosen == lichtbild else lichtbild
+            blocks.append(
+                (post_id, str(entry["title"]), other, "the other copy, for comparison -- DELETE ONE")
+            )
+
+    # Say what was examined, not only what was found: "no gallery has custom CSS" and "the field was
+    # never read" produce identical output, and only one of them is good news.
     print(
-        f"[WARN] {len(conflicts)} gallery/galleries have DIFFERENT CSS in the two records: "
-        f"{conflicts}. Both are printed; keep the one you want and delete the other.",
+        f"[INFO] {len(galleries)} galleries examined ({'migrated' if migrated else 'v1'} site), "
+        f"{len({b[0] for b in blocks})} carry custom CSS",
         file=sys.stderr,
     )
 
-if not blocks:
-    print("[INFO] nothing to move; this site has no per-gallery custom CSS", file=sys.stderr)
-    sys.exit(0)
+    if conflicts:
+        print(
+            f"[WARN] {len(conflicts)} gallery/galleries have DIFFERENT CSS in the two records: "
+            f"{conflicts}. Both are printed; keep the one you want and delete the other.",
+            file=sys.stderr,
+        )
 
-print("/* Per-gallery CSS, moved out of the Lichtbild plugin in 26.8.22.")
-print(" *")
-print(" * Paste into Appearance -> Customize -> Additional CSS.")
-print(" * A gallery is #lichtbild-<id>; its wrapper is #lichtbild-<id>-wrap.")
-print(" */")
+    if not blocks:
+        print("[INFO] nothing to move; this site has no per-gallery custom CSS", file=sys.stderr)
+        sys.exit(0)
 
-for post_id, title, css, source in blocks:
-    print()
-    print(f"/* #{post_id} -- {comment_safe(title)} ({comment_safe(source)}) */")
-    print(css)
+    print("/* Per-gallery CSS, moved out of the Lichtbild plugin in 26.8.22.")
+    print(" *")
+    print(" * Paste into Appearance -> Customize -> Additional CSS.")
+    print(" * A gallery is #lichtbild-<id>; its wrapper is #lichtbild-<id>-wrap.")
+    print(" */")
 
-print(f"[OK] wrote {len(blocks)} block(s)", file=sys.stderr)
-sys.exit(1 if conflicts else 0)
+    for post_id, title, css, source in blocks:
+        print()
+        print(f"/* #{post_id} -- {comment_safe(title)} ({comment_safe(source)}) */")
+        print(css)
+
+    print(f"[OK] wrote {len(blocks)} block(s)", file=sys.stderr)
+    sys.exit(1 if conflicts else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the wordpress.org listing artwork -- the plugin icon and the page banner.
 
-    python3 tools/build-brand.py
+    uv run --with playwright python tools/build-brand.py
 
 Writes SVG sources and the PNG sizes the directory serves into .wordpress-org/. None of it
 ships in the plugin zip: the directory reads assets/ at the root of the SVN checkout, which
@@ -12,15 +12,16 @@ ratio times a row height shared by the whole row, which is the rule Lichtbild_Re
 implements in CSS -- so editing an aspect ratio below re-solves the geometry the same way
 editing a gallery does. That is the reason this is a script rather than an exported bitmap.
 
-PNGs are rendered by headless Edge, the same instrument the 26.8.12 layout check uses, and
-each one is asserted to be exactly the size the directory expects. A renderer that silently
-produced a 771-pixel banner would be invisible in review and wrong on the page.
+Use the same Chromium installation as tests/layout-test.py. The icon is checked at
+the centres of all five tiles before either size is published.
 """
+import base64
 import os
+from pathlib import Path
 import re
-import subprocess
 import sys
-import tempfile
+
+from playwright.sync_api import sync_playwright
 
 INK   = '#14141A'
 PAPER = '#F7F3EC'
@@ -32,7 +33,6 @@ FONT    = 'Avenir Next, Helvetica Neue, sans-serif'
 SERIF   = 'Didot, Georgia, serif'
 TAGLINE = 'Photo galleries that look right and load fast.'
 
-EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT  = os.path.join(ROOT, '.wordpress-org')
 
@@ -120,34 +120,42 @@ def banner_svg():
 
 
 # ----------------------------------------------------------------- rendering
-def render(svg_path, width, height, out, scale=1):
-	"""Screenshots the SVG at exactly width*scale by height*scale, or fails."""
-	with tempfile.TemporaryDirectory() as tmp:
-		page = os.path.join(tmp, 'page.html')
-		with open(page, 'w', encoding='utf-8') as fh:
-			fh.write('<!doctype html><meta charset="utf-8">'
-			         '<style>html,body{margin:0;padding:0}svg{display:block}</style>\n')
-			fh.write(open(svg_path, encoding='utf-8').read())
-		subprocess.run([EDGE, '--headless', '--disable-gpu', '--hide-scrollbars',
-		                f'--force-device-scale-factor={scale}',
-		                f'--window-size={width},{height}',
-		                f'--screenshot={out}', 'file://' + page],
-		               check=True, capture_output=True)
-	return png_size(out)
+def render(browser, svg_path, width, height, out, scale=1):
+	"""Fit the SVG viewBox to the requested size before rasterising it."""
+	page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale)
+	try:
+		page.set_content('<style>body{margin:0}svg{display:block;width:100vw;height:100vh}</style>'
+		                 + Path(svg_path).read_text(encoding="utf-8"))
+		png = page.screenshot()
+		if png_size(png) != (width * scale, height * scale):
+			raise ValueError(f"Unexpected image size for {out}")
+		if Path(svg_path).name == "icon.svg":
+			# Sample the PNG itself. A clipped SVG still yields the right PNG dimensions.
+			colors = page.evaluate("""async src => {
+				const img = new Image();
+				img.src = src;
+				await img.decode();
+				const ctx = document.createElement('canvas').getContext('2d');
+				ctx.drawImage(img, 0, 0, 128, 128);
+				return [[35,44],[68,44],[97,44],[43,80],[94,80],[64,12]].map(([x,y]) =>
+					'#' + Array.from(ctx.getImageData(x,y,1,1).data.slice(0,3),
+						v => v.toString(16).padStart(2,'0')).join('').toUpperCase());
+			}""", "data:image/png;base64," + base64.b64encode(png).decode("ascii"))
+			if colors != [PAPER, AMBER, PAPER, PAPER, PAPER, INK]:
+				raise ValueError(f"Unexpected icon framing or colours for {out}")
+		Path(out).write_bytes(png)
+	finally:
+		page.close()
 
 
-def png_size(path):
-	"""Width and height straight out of the IHDR chunk -- no image library needed."""
-	with open(path, 'rb') as fh:
-		head = fh.read(24)
+def png_size(head):
+	"""Read the dimensions from the PNG header."""
 	if head[:8] != b'\x89PNG\r\n\x1a\n':
-		raise SystemExit(f'not a PNG: {path}')
+		raise ValueError('Renderer did not return a PNG')
 	return int.from_bytes(head[16:20], 'big'), int.from_bytes(head[20:24], 'big')
 
 
 def main():
-	if not os.path.exists(EDGE):
-		raise SystemExit(f'headless renderer not found at {EDGE}')
 	os.makedirs(OUT, exist_ok=True)
 
 	icon_path   = os.path.join(OUT, 'icon.svg')
@@ -156,21 +164,19 @@ def main():
 	open(banner_path, 'w', encoding='utf-8').write(banner_svg())
 
 	wanted = [
-		(icon_path,   256, 256, 'icon-256x256.png',    1, (256, 256)),
-		(icon_path,   128, 128, 'icon-128x128.png',    1, (128, 128)),
-		(banner_path, W,   H,   'banner-772x250.png',  1, (772, 250)),
-		(banner_path, W,   H,   'banner-1544x500.png', 2, (1544, 500)),
+		(icon_path,   256, 256, 'icon-256x256.png',    1),
+		(icon_path,   128, 128, 'icon-128x128.png',    1),
+		(banner_path, W,   H,   'banner-772x250.png',  1),
+		(banner_path, W,   H,   'banner-1544x500.png', 2),
 	]
 
 	failures = 0
-	for src, w, h, name, scale, expected in wanted:
-		out = os.path.join(OUT, name)
-		got = render(src, w, h, out, scale)
-		if got == expected:
-			print(f'  [OK]   {name}: {got[0]}x{got[1]}, {os.path.getsize(out) // 1024} KB')
-		else:
-			print(f'  [FAIL] {name}: rendered {got[0]}x{got[1]}, expected {expected[0]}x{expected[1]}')
-			failures += 1
+	with sync_playwright() as p:
+		browser = p.chromium.launch(chromium_sandbox=True)
+		for src, w, h, name, scale in wanted:
+			render(browser, src, w, h, os.path.join(OUT, name), scale)
+			print(f'  [OK]   {name}: {w * scale}x{h * scale}')
+		browser.close()
 
 	# The name on the banner has to be the name in the plugin header. A wordmark is the one
 	# string no test would otherwise read, and this plugin has been renamed twice.

@@ -322,7 +322,7 @@ class Lichtbild_Editor extends Lichtbild_Metabox_Editor {
 			$value = isset( $item[ $field ] ) ? (string) $item[ $field ] : '';
 
 			echo '<label><span>' . esc_html( $label ) . '</span>';
-			echo '<input type="text" name="' . esc_attr( $name . '[' . $field . ']' ) . '" value="' . esc_attr( $value ) . '" />';
+			echo '<input type="text" name="' . esc_attr( $name . '[' . $field . ']' ) . '" value="' . esc_attr( str_replace( '&', '&amp;', $value ) ) . '" />';
 			echo '</label>';
 		}
 
@@ -786,16 +786,14 @@ class Lichtbild_Editor extends Lichtbild_Metabox_Editor {
 
 		// The values were unslashed above; `store_gallery()` slashes them again for the metadata
 		// layer, and says why.
-		Lichtbild_Repository::store_gallery( $post_id, Lichtbild_Config::sanitize( $settings ), $collected['items'] );
+		$stored = Lichtbild_Repository::store_gallery( $post_id, Lichtbild_Config::sanitize( $settings ), $collected['items'] );
 
-		// After the gallery, never during the collect. Tags are terms on the attachment, so
-		// writing them is a second write to a second table: doing it while assembling the
-		// record means an early return added between the two leaves the tags changed and the
-		// gallery as it was, which is a disagreement no screen shows.
-		//
-		// Not conditional on what `update_post_meta()` returned, and that is deliberate — it
-		// answers `false` both on failure and when the value is already identical, and a save
-		// that changes only tags is exactly the second case.
+		if ( false === $stored ) {
+			wp_die( esc_html__( 'The gallery could not be saved. Please try again.', 'lichtbild-gallery' ) );
+			return;
+		}
+
+		// An unchanged record still permits a tags-only edit.
 		foreach ( $collected['tags'] as $attachment_id => $value ) {
 			$this->save_tags( (int) $attachment_id, $value );
 		}
@@ -930,11 +928,16 @@ class Lichtbild_Editor extends Lichtbild_Metabox_Editor {
 			}
 		}
 
-		wp_set_object_terms(
+		$result = wp_set_object_terms(
 			$attachment_id,
 			array_values( array_unique( $names ) ),
 			Lichtbild_Post_Types::tag_taxonomy( $this->settings )
 		);
+
+		if ( is_wp_error( $result ) ) {
+			/* translators: %d: Attachment ID. */
+			wp_die( sprintf( esc_html__( 'The gallery was saved, but tags could not be saved for image %d. Check the image tags and try again.', 'lichtbild-gallery' ), $attachment_id ) );
+		}
 	}
 
 	/**

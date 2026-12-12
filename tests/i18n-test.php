@@ -77,7 +77,8 @@ function lichtbild_extract( $path, array $single, array $plural, array $context,
 		}
 
 		// How many leading arguments of this call are translatable strings.
-		$wanted = in_array( $token[1], $plural, true ) ? 2 : 1;
+		$contextual = in_array( $token[1], $context, true );
+		$wanted = $contextual || in_array( $token[1], $plural, true ) ? 2 : 1;
 		$taken  = 0;
 
 		for ( $j = $i + 1; $j < $count && $taken < $wanted; $j++ ) {
@@ -97,6 +98,10 @@ function lichtbild_extract( $path, array $single, array $plural, array $context,
 				$found[] = "'" === $raw[0]
 					? str_replace( array( "\\'", '\\\\' ), array( "'", '\\' ), substr( $raw, 1, -1 ) )
 					: stripcslashes( substr( $raw, 1, -1 ) );
+				if ( $contextual && 1 === $taken ) {
+					$label   = array_pop( $found );
+					$found[] = $label . "\x04" . array_pop( $found );
+				}
 				$taken++;
 
 				continue;
@@ -112,113 +117,50 @@ function lichtbild_extract( $path, array $single, array $plural, array $context,
 }
 
 /**
- * Returns every msgid in a PO or POT file, including the multi-line ones.
+ * Reads gettext entries, keeping contexts and each German plural form separate.
  *
  * @param string $path Catalogue to read.
- *
- * @return array<string,bool> Msgids as keys.
+ * @return array{ids:array,empty:array,fuzzy:array} Keys and translation gaps.
  */
-function lichtbild_msgids( $path ) {
-	$ids     = array();
-	$buffer  = '';
-	$reading = false;
+function lichtbild_catalogue( $path ) {
+	$result = array( 'ids' => array(), 'empty' => array(), 'fuzzy' => array() );
 
-	foreach ( file( $path ) as $line ) {
-		$line = rtrim( $line, "\r\n" );
-
-		if ( 0 === strpos( $line, 'msgid_plural ' ) || 0 === strpos( $line, 'msgid ' ) ) {
-			if ( $reading && '' !== $buffer ) {
-				$ids[ $buffer ] = true;
+	foreach ( preg_split( '/\R\h*\R/u', str_replace( "\r\n", "\n", file_get_contents( $path ) ) ) as $block ) {
+		$fields = array();
+		$key    = null;
+		foreach ( explode( "\n", $block ) as $line ) {
+			if ( preg_match( '/^(msgctxt|msgid(?:_plural)?|msgstr(?:\[\d+\])?) "(.*)"$/', $line, $match ) ) {
+				$key            = $match[1];
+				$fields[ $key ] = stripcslashes( $match[2] );
+			} elseif ( null !== $key && preg_match( '/^"(.*)"$/', $line, $match ) ) {
+				$fields[ $key ] .= stripcslashes( $match[1] );
 			}
-
-			$buffer  = '';
-			$reading = true;
-			$line    = substr( $line, strpos( $line, ' ' ) + 1 );
-		} elseif ( 0 === strpos( $line, 'msgstr' ) ) {
-			if ( $reading && '' !== $buffer ) {
-				$ids[ $buffer ] = true;
-			}
-
-			$buffer  = '';
-			$reading = false;
-
-			continue;
-		} elseif ( ! $reading ) {
-			continue;
 		}
 
-		if ( preg_match( '/^\s*"(.*)"\s*$/', $line, $match ) ) {
-			$buffer .= stripcslashes( $match[1] );
-		}
-	}
-
-	if ( $reading && '' !== $buffer ) {
-		$ids[ $buffer ] = true;
-	}
-
-	return $ids;
-}
-
-/**
- * Returns msgids whose translation is empty, and those marked fuzzy.
- *
- * A fuzzy entry is one gettext guessed at; WordPress ignores it entirely, so it renders in
- * English exactly as an empty one does and must be treated the same way.
- *
- * @param string $path PO file to read.
- *
- * @return array{empty:string[],fuzzy:string[]} The two lists.
- */
-function lichtbild_untranslated( $path ) {
-	$body   = (string) file_get_contents( $path );
-	$blocks = explode( "\n\n", $body );
-	$empty  = array();
-	$fuzzy  = array();
-
-	foreach ( $blocks as $block ) {
-		if ( false === strpos( $block, 'msgid ' ) ) {
-			continue;
+		if ( '' === ( $fields['msgid'] ?? '' ) ) {
+			continue; // Header or comments.
 		}
 
-		if ( preg_match( '/^msgid ""\s*$/m', $block ) && false === strpos( $block, 'msgid "' ) ) {
-			continue; // the header
-		}
-
-		$ids = array_keys( lichtbild_msgids_from_block( $block ) );
-
-		if ( empty( $ids ) ) {
-			continue;
+		$prefix = isset( $fields['msgctxt'] ) ? $fields['msgctxt'] . "\x04" : '';
+		$id     = $prefix . $fields['msgid'];
+		$result['ids'][ $id ] = true;
+		$forms = array( 'msgstr' );
+		if ( isset( $fields['msgid_plural'] ) ) {
+			$result['ids'][ $prefix . $fields['msgid_plural'] ] = true;
+			$forms = array( 'msgstr[0]', 'msgstr[1]' );
 		}
 
 		if ( preg_match( '/^#,.*\bfuzzy\b/m', $block ) ) {
-			$fuzzy[] = $ids[0];
+			$result['fuzzy'][] = $id;
 		}
-
-		if ( preg_match( '/^msgstr(\[\d+\])? ""\s*$/m', $block ) && ! preg_match( '/^msgstr(\[\d+\])? ""\s*\n"/m', $block ) ) {
-			$empty[] = $ids[0];
+		foreach ( $forms as $form ) {
+			if ( '' === trim( $fields[ $form ] ?? '' ) ) {
+				$result['empty'][] = $id . ' ' . $form;
+			}
 		}
 	}
 
-	return array(
-		'empty' => $empty,
-		'fuzzy' => $fuzzy,
-	);
-}
-
-/**
- * The msgid extractor above, applied to a single block.
- *
- * @param string $block One PO entry.
- *
- * @return array<string,bool> Msgids as keys.
- */
-function lichtbild_msgids_from_block( $block ) {
-	$path = tempnam( sys_get_temp_dir(), 'lichtbild-po' );
-	file_put_contents( $path, $block . "\n\n" );
-	$ids = lichtbild_msgids( $path );
-	unlink( $path );
-
-	return $ids;
+	return $result;
 }
 
 /**
@@ -257,12 +199,12 @@ function lichtbild_block_strings( $path, array &$problems ) {
 
 	foreach ( array( 'title', 'description' ) as $key ) {
 		if ( ! empty( $meta[ $key ] ) ) {
-			$out[] = (string) $meta[ $key ];
+			$out[] = 'block ' . $key . "\x04" . $meta[ $key ];
 		}
 	}
 
 	foreach ( (array) ( $meta['keywords'] ?? array() ) as $keyword ) {
-		$out[] = (string) $keyword;
+		$out[] = "block keyword\x04" . $keyword;
 	}
 
 	return $out;
@@ -352,7 +294,11 @@ foreach ( array( 'lichtbild-gallery.pot' => $pot, 'lichtbild-gallery-de_DE.po' =
 		continue;
 	}
 
-	$catalogue = lichtbild_msgids( $path );
+	$parsed    = lichtbild_catalogue( $path );
+	if ( $po === $path ) {
+		$gaps = $parsed;
+	}
+	$catalogue = $parsed['ids'];
 	$missing   = array_diff_key( $source, $catalogue );
 	$orphaned  = array_diff_key( $catalogue, $source );
 
@@ -371,7 +317,9 @@ foreach ( array( 'lichtbild-gallery.pot' => $pot, 'lichtbild-gallery-de_DE.po' =
 	}
 }
 
-$gaps = lichtbild_untranslated( $po );
+if ( ! isset( $gaps ) ) {
+	exit( 1 );
+}
 
 printf( "untranslated:        %d\nfuzzy:               %d\n", count( $gaps['empty'] ), count( $gaps['fuzzy'] ) );
 

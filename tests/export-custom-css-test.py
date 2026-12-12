@@ -3,32 +3,22 @@
 
     python tests/export-custom-css-test.py
 
-Not part of the CI suite, which runs PHP and Node only — this covers a one-shot recovery tool
-rather than the plugin. It exists because that tool's first version read only Envira's record,
-which returns a stale value for any gallery whose CSS was edited through Lichtbild after the
-migration, and does so while reporting success. A wrong answer that looks right is the whole
-reason to test this at all: the older CSS is perfectly valid CSS.
-
-The database work is deliberately not exercised. This imports the module, which is possible only
-because the connection is not made at import time for the pure helpers.
+The helper tests must work without database libraries or access to local settings.
 """
 
 import importlib.util
 import pathlib
 import sys
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("exporter", ROOT / "tools" / "export-custom-css.py")
 exporter = importlib.util.module_from_spec(spec)
 
-try:
+with patch.object(pathlib.Path, "exists", return_value=True), patch.object(
+    pathlib.Path, "read_text", side_effect=AssertionError("import read configuration")
+):
     spec.loader.exec_module(exporter)
-except SystemExit:
-    # The module exits when tests/.db.json is absent. Everything under test is defined above
-    # that point, so the partially-executed module is still the real code.
-    pass
-except ImportError as exc:
-    sys.exit(f"[SKIP] {exc}; install pymysql and phpserialize to run this")
 
 passed = failed = 0
 

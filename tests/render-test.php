@@ -422,6 +422,7 @@ $checks->expect(
 	'lightbox dimensions are known',
 	'grid and lightbox aspect agree',
 	'item has an image',
+	'image has src',
 	'image has alt attribute',
 	'image has srcset',
 	'image has intrinsic size',
@@ -652,12 +653,8 @@ foreach ( array_keys( $site->galleries ) as $gallery_id ) {
 			continue;
 		}
 
-		// `image has src` was asserted here and could not fail. The renderer `continue`s when the
-		// src is empty, so a figure without one cannot exist — the assertion held by
-		// construction, which is the pattern this project argues elsewhere for deleting. The
-		// honest statement of the same property counts figures against items, and it is made
-		// once per gallery rather than once per image; see 'every renderable item became a
-		// figure' above, and the synthetic pair below that makes it capable of failing.
+		// Resolving an image URL does not prove that the template printed it.
+		$checks->assert( 'image has src', '' !== $img->getAttribute( 'src' ), $label );
 		// Deliberately unguarded: alt survives an attachment being deleted, because the item
 		// record carries its own alt and title. An orphan is still owed one.
 		$checks->assert( 'image has alt attribute', $img->hasAttribute( 'alt' ), $label );
@@ -1061,7 +1058,8 @@ if ( $sizes_subject > 0 ) {
 
 	$checks->assert(
 		'the client config names the page the grid shows',
-		2 === $paged->page_count() && 2 === ( $paged_config['page'] ?? 0 ),
+		2 === $paged->page_count() && 2 === ( $paged_config['page'] ?? 0 )
+			&& str_contains( $paged_html, 'data-lichtbild-key="' . $sizes_subject . ':1"' ),
 		'pages ' . $paged->page_count() . ', config page ' . wp_json_encode( $paged_config['page'] ?? null )
 	);
 }
@@ -2898,7 +2896,7 @@ $checks->assert(
 $site->primed = array();
 
 foreach ( Lichtbild_Item::record_keys() as $record_key ) {
-	$server_side = false !== strpos( $images_form, '][' . $record_key . ']' );
+	$server_side = false !== strpos( $images_form, 'name="lichtbild_items[i0][' . $record_key . ']"' );
 	$client_side = false !== strpos( $images_form, '{{ data.key }}][' . $record_key . ']' );
 
 	$checks->assert(
@@ -3636,8 +3634,12 @@ if ( $album_edit_id > 0 ) {
 
 		$site->capability_overrides[ 'edit_post:' . $outsider ] = false;
 
-		$resubmitted = $adding_held;
-		$resubmitted['lichtbild_album_items']['new']['caption'] = 'Submitted caption';
+		$resubmitted = $album_payload( $site->albums[ $album_edit_id ]['lichtbild'], $album_edit_id );
+		foreach ( $resubmitted['lichtbild_album_items'] as $row_key => $held_row ) {
+			if ( (int) $held_row['id'] === $outsider ) {
+				$resubmitted['lichtbild_album_items'][ $row_key ]['caption'] = 'Submitted caption';
+			}
+		}
 
 		$album_save( $album_editor, $album_edit_id, $resubmitted );
 		// Guarded: a reader that finds no album would fatal here and pre-empt the check that should fail.
@@ -6076,6 +6078,11 @@ foreach ( array_keys( $site->galleries ) as $candidate ) {
 	if ( null !== $candidate_gallery && $candidate_gallery->count() > $prime_size ) {
 		$prime_size   = $candidate_gallery->count();
 		$prime_target = $candidate;
+		$expected_ids = array_unique( array_filter( array_map(
+			static fn( $item ) => $item->id(),
+			$candidate_gallery->items()
+		), static fn( $id ) => $id > 0 ) );
+		sort( $expected_ids );
 	}
 }
 
@@ -6101,9 +6108,11 @@ if ( $prime_target > 0 ) {
 
 	$primed_ids = empty( $site->primed ) ? array() : $site->primed[0]['ids'];
 
+	sort( $primed_ids );
 	$checks->assert(
 		'the lightbox endpoint primes its attachments in one call',
-		1 === count( $site->primed ) && count( $primed_ids ) > 1,
+		1 === count( $site->primed ) && count( $expected_ids ) > 2
+			&& $primed_ids === $expected_ids && $site->primed[0]['terms'] && $site->primed[0]['meta'],
 		sprintf(
 			'gallery %d has %d items; priming calls: %d, ids in the first: %d',
 			$prime_target,

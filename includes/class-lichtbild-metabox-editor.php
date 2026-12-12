@@ -171,20 +171,18 @@ abstract class Lichtbild_Metabox_Editor {
 	 * @param array  $submitted Rows keyed by row key.
 	 * @param string $order     Comma-separated row keys, in display order.
 	 *
-	 * @return array<int,array> The named rows, deduplicated, in the submitted order.
+	 * @return array<array-key,array> The named rows with their form keys, deduplicated, in the submitted order.
 	 */
 	protected function ordered_rows( array $submitted, $order ) {
 		$keys = array_filter( array_map( array( $this, 'clean_key' ), explode( ',', (string) $order ) ) );
 		$rows = array();
-		$seen = array();
 
 		foreach ( $keys as $key ) {
-			if ( ! isset( $submitted[ $key ] ) || ! is_array( $submitted[ $key ] ) || isset( $seen[ $key ] ) ) {
+			if ( ! isset( $submitted[ $key ] ) || ! is_array( $submitted[ $key ] ) || isset( $rows[ $key ] ) ) {
 				continue;
 			}
 
-			$seen[ $key ] = true;
-			$rows[]       = $submitted[ $key ];
+			$rows[ $key ] = $submitted[ $key ];
 		}
 
 		return $rows;

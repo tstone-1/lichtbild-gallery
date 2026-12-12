@@ -123,6 +123,12 @@ class Lichtbild_Test_Site {
 	 */
 	public $fail_meta_writes = false;
 
+	/** @var bool Reject term changes before updating the fixture. */
+	public $fail_term_writes = false;
+
+	/** @var string Most recent refusal shown to the editor. */
+	public $die_message = '';
+
 	/**
 	 * Metaboxes registered this run, keyed by box ID.
 	 *
@@ -1174,6 +1180,7 @@ class Lichtbild_Test_wpdb {
 	 * @return array Column values.
 	 */
 	public function get_col( $sql ) {
+		$this->last_error = '';
 		return array_keys( $this->matching( $sql ) );
 	}
 
@@ -1444,7 +1451,7 @@ function shortcode_atts( $pairs, $atts, $shortcode = '' ) {
  * @return string Escaped text.
  */
 function esc_attr( $text ) {
-	return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8', false );
 }
 
 /**
@@ -1824,6 +1831,39 @@ function wp_get_attachment_image_url( $attachment_id, $size = 'thumbnail' ) {
 }
 
 /**
+ * The minimum of `WP_Error` this endpoint can distinguish.
+ */
+class WP_Error {
+
+	/**
+	 * The error code.
+	 *
+	 * @var string
+	 */
+	public $code;
+
+	/**
+	 * Builds the error.
+	 *
+	 * @param string $code Error code.
+	 */
+	public function __construct( $code = 'error' ) {
+		$this->code = $code;
+	}
+}
+
+/**
+ * Reports whether a value is a `WP_Error`.
+ *
+ * @param mixed $thing Value to test.
+ *
+ * @return bool True for a WP_Error.
+ */
+function is_wp_error( $thing ) {
+	return $thing instanceof WP_Error;
+}
+
+/**
  * Replaces an attachment's terms in one taxonomy.
  *
  * Writes where `get_the_terms()` reads, so a tag written by the editor is a tag the reader
@@ -1833,7 +1873,7 @@ function wp_get_attachment_image_url( $attachment_id, $size = 'thumbnail' ) {
  * @param string[] $terms     Term names.
  * @param string   $taxonomy  Taxonomy name.
  *
- * @return array The stored term names.
+ * @return array|WP_Error The stored term names or a simulated failure.
  */
 function wp_set_object_terms( $object_id, $terms, $taxonomy ) {
 	$site = Lichtbild_Test_Site::$instance;
@@ -1843,6 +1883,10 @@ function wp_set_object_terms( $object_id, $terms, $taxonomy ) {
 		'post' => (int) $object_id,
 		'key'  => (string) $taxonomy,
 	);
+
+	if ( $site->fail_term_writes ) {
+		return new WP_Error();
+	}
 
 	if ( $site->tag_taxonomy() !== $taxonomy ) {
 		return array();
@@ -2271,6 +2315,7 @@ function wp_parse_url_scheme( $url ) {
  * @return void
  */
 function wp_die( $message = '', $title = '', $args = array() ) {
+	Lichtbild_Test_Site::$instance->die_message = (string) $message;
 	throw new Lichtbild_Test_Halt( 'die:' . ( isset( $args['response'] ) ? $args['response'] : 0 ) );
 }
 

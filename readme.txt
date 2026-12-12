@@ -12,19 +12,17 @@ Photo galleries that look composed and load quickly. Free, with no account, no t
 
 == Description ==
 
-Lichtbild lays your photographs out in even rows that fill the width of the page. Nothing is
-cropped to a square and no row ends ragged, so a set of mixed portrait and landscape shots reads
-as one composition rather than a grid fighting its contents. Click any photograph and it opens
+Lichtbild arranges portrait and landscape photographs in even rows without cropping them
+to squares. Full rows fill the page width. The last row keeps its natural width.
+Click any photograph and it opens
 full screen, with the next and previous one a swipe or an arrow key away.
 
 Making a gallery takes one screen. Add images from your media library, drag them into the order
 you want, and edit each one's title, caption and alt text in the same place. Then put the gallery
 into a post with the block, or paste a shortcode.
 
-It is quick on the visitor's side because of what it does not send: photographs are served at the
-size the page actually shows rather than at full resolution, and the full-screen viewer is
-downloaded only when somebody opens an image, so a page of galleries that nobody clicks costs no
-JavaScript at all.
+The grid uses WordPress image sizes. A small script handles gallery controls and links to
+individual photographs. The browser downloads PhotoSwipe when the full-screen viewer opens.
 
 Everything is included. There is no pro version, no upgrade prompt, no licence key and no account
 to create. The plugin makes no requests to any server other than your own, so nothing about your
@@ -36,10 +34,10 @@ URL and shortcode working and can be undone from the same screen.
 
 = What you get =
 
-* **Even rows that fill the page.** Every photograph keeps its own proportions and the row settles
-  at a shared height. Fixed columns are available if you prefer them.
-* **Images sized for the page.** The grid uses WordPress's own smaller versions with a `srcset`,
-  not the full-size original, so a page of thumbnails is a fraction of the weight.
+* **Even rows.** Photographs share a row height and keep their proportions. Fixed columns
+  are also available.
+* **Images sized for the page.** The grid uses smaller WordPress versions and a `srcset`
+  when available.
 * **A full-screen viewer** with swipe, arrow keys and zoom, loaded on the first click rather than
   on every page.
 * **Filter by tag.** Tags belong to the photograph, so one applied in a gallery follows that image
@@ -55,8 +53,8 @@ URL and shortcode working and can be undone from the same screen.
 * **Per-gallery options** for share buttons, a download link, right-click protection, row height
   and spacing, which image size to use, and whether titles sit under each photograph, over it, or
   nowhere.
-* **No jumping as the page loads.** Every image carries its dimensions, so the layout is settled
-  before the photographs arrive.
+* **Space reserved for images.** When dimensions are known, the browser can lay out
+  the page before the photographs arrive.
 
 = Migrating from Envira Gallery =
 
@@ -110,7 +108,7 @@ No. There is no bundler and no npm dependency at runtime. PhotoSwipe is bundled.
 
 = Is the source of the bundled JavaScript included? =
 
-Yes. Nothing here is generated: every file the plugin ships is the source. PhotoSwipe 5.4.4 is
+Yes. PhotoSwipe 5.4.4 is
 vendored under `assets/vendor/photoswipe/` with its MIT licence, and the unminified `.esm.js`
 sources sit beside the `.esm.min.js` files they were minified from.
 
@@ -131,8 +129,7 @@ than only in one gallery.
 
 == Screenshots ==
 
-1. Portrait and landscape photographs in even rows. Nothing is cropped to a square and no row
-   ends ragged.
+1. Portrait and landscape photographs in even rows without square cropping.
 2. Filtering by tag. The buttons cover every tag in the gallery, including ones whose
    photographs are on a later page, and this gallery has a lot of them.
 3. The full-screen viewer, with the camera settings WordPress read when the image was uploaded.

@@ -62,7 +62,7 @@ can read the same rows, and after the rename Envira cannot render anything whate
 
 ### Albums own their data too, since 26.8.3
 
-Albums spent a release in a state that looked migrated and was not. `Lichtbild_Migration` renamed
+26.8.3 was an internal milestone shipped with 26.8.4. Albums spent a release in a state that looked migrated and was not. `Lichtbild_Migration` renamed
 album **rows**, while `Lichtbild_Repository::build_album()` went on reading `_eg_album_data`
 whatever the schema said — so on a "migrated" site the albums were still in Envira's format, and
 nothing anywhere said so. The gap was invisible from both ends: the rows had moved, the pages
@@ -853,7 +853,7 @@ bash tools/devenv.sh wp plugin deactivate --all --exclude=lichtbild-gallery
 bash tools/devenv.sh wp eval-file "$PWD/tests/live-editor.php"        # 13 checks, galleries
 bash tools/devenv.sh reset
 bash tools/devenv.sh wp plugin deactivate --all --exclude=lichtbild-gallery
-bash tools/devenv.sh wp eval-file "$PWD/tests/live-album-editor.php"  # 13 checks, albums
+bash tools/devenv.sh wp eval-file "$PWD/tests/live-album-editor.php"  # 14 checks, albums
 ```
 
 Thirteen checks for galleries: migrate, register the post-migration types, register the
@@ -861,7 +861,7 @@ metaboxes on the real screen, draw a row per item and a field per setting, save 
 real `save_post`, reorder, write tags to the real taxonomy, confirm the term was created,
 restore, roll back.
 
-Thirteen for albums, the same shape, plus the two things only a real database can answer: that
+Fourteen for albums, the same shape, plus the two things only a real database can answer: that
 the picker's `get_posts()` finds the **renamed** galleries — 52 offered for 52 present, where
 the pre-migration type name finds none — and that a cover belonging to a different gallery is
 refused while one from the member gallery is kept. That pair has to be run together: a
@@ -1595,8 +1595,8 @@ project's whole design is that they can disagree.
 
 The fix reads both, prefers what `Lichtbild_Repository` prefers, prints both and exits non-zero
 when they differ rather than choosing for the reader. Its decision function is now importable so
-it can be tested at all — `tests/export-custom-css-test.py`, 15 checks, outside CI because it
-covers a one-shot tool rather than the plugin — and the check that matters was shown to go red
+it can be tested without loading local configuration. The CLI guard matters because an import
+used to query the configured database. The migrated preference check was shown to go red
 by inverting the migrated preference, which is exactly the first version's bug.
 
 **A removal needs guards, and the useful ones are not keyed to the thing removed.** Four new
@@ -2121,7 +2121,7 @@ queue, and `current`/`waiting` are what say whether the work is done.
 `Lichtbild_Editor` is the last thing that kept Envira installed for **galleries**. Everything else
 about a gallery had moved across; the only way to *change* one was still Envira's screen. Albums
 followed two releases later — see *And the album editor, since 26.8.4* in
-[`docs/lessons.md`](docs/lessons.md), which is this class's twin and had to wait for albums
+[`docs/lessons.md`](lessons.md), which is this class's twin and had to wait for albums
 to have a record of their own.
 
 **It writes v2 records, so it refuses to run before the migration.** That is the same rule
@@ -2139,7 +2139,7 @@ without an editor, because the migration is what turns Lichtbild's on.
 it to every site.** A fresh install has no Envira storage to still be on, so it now starts
 migrated and edits immediately; the rule above is a fact about continuing an Envira installation,
 not about the plugin. Full text: *The 26.8.18 deploy, which fixed the install nobody here has
-ever done* in [`docs/deploys.md`](docs/deploys.md).
+ever done* in [`docs/deploys.md`](deploys.md).
 
 Three properties of the save path are load-bearing:
 
@@ -2176,7 +2176,7 @@ absent key: a *stored* record is missing one because the version that wrote it p
 so the default is right; a *submitted form* is missing one because an unchecked checkbox
 sends nothing, so a default of `true` would make that box impossible to switch off.
 
-**Deeper entries — full text in [`docs/lessons.md`](docs/lessons.md):**
+**Deeper entries — full text in [`docs/lessons.md`](lessons.md):**
 
 - *Albums own their data too, since 26.8.3* — albums spent a release looking migrated while
   still being read in Envira's format. Two conversions are deliberately unfaithful because
@@ -2435,12 +2435,12 @@ on exit, so it never reaches an argument list, a log line, or a transcript.
 **The deploy records are one per release that reached the site, and their index moved with
 them.** Eighteen releases with thirty-two hooks is a corpus, not an index line, and it was a
 seventh of this file. The list now opens
-[`docs/deploys.md`](docs/deploys.md) as *The records at a glance*, which is where you already
+[`docs/deploys.md`](deploys.md) as *The records at a glance*, which is where you already
 are when the question is "what happened last time"; `tests/docs-index-test.php` guards it there
 exactly as it guards this file.
 
 - *The 26.9.0 deploy, whose verification now refuses failed observations* — upload dependencies,
-  archive checks and the two verification controls; full record in [docs/deploys.md](docs/deploys.md).
+  archive checks and the two verification controls; full record in [docs/deploys.md](deploys.md).
 
 Three are worth naming here, because they change how you read `plan`'s output rather than
 recording one release: **26.8.7**, where `plan` passed an order that would have taken the site
@@ -2745,3 +2745,31 @@ The full report stays out of git, in `docs/reviews/`. What is worth keeping:
 - **`check_admin_referer()` in the stubs returned true.** Deleting the nonce call on the migrate
   and rollback handlers left every check green until the stub verified the nonce. Same shape as
   the 26.8.19 AJAX lesson, one function over.
+
+### Review controls for edits, rendering and local tools
+
+A held album member is a row, not a gallery ID. Match its form key and ID when saving
+without gallery permissions. An unchanged editor record must keep its conversion digest
+so a later migration can still import changes. Verify database reads before deciding that a
+site is new and verify saves before writing tags.
+
+WordPress preserves valid entities in attribute values. A caption passes through two parses,
+so protect its ampersands before attribute escaping. Test the decoded attribute against the
+JSON caption. Counting figures does not prove that the renderer emitted an image source.
+Mutate the output key independently of the guard that selects a usable URL. Declare
+the source check before the loop so suppressing the entire image reports an empty check.
+
+The fixture exporter reads retained legacy metadata even on renamed post types. It cannot
+reconstruct records created only in Lichtbild. A failed export or database dump must not
+replace a prior snapshot. An empty digest on each side never proves equality.
+
+Plain text in the viewer passes through one attribute decode. AJAX must match it before
+assigning textContent. A failed setup may leave cached rewrite rules from a previous
+request, so invalidate those rules on successful recovery. Tags are a separate write
+after the gallery save and can fail independently.
+
+The local server links the entire checkout. Keep private fixtures outside its public asset
+allowlist. Check dump status separately from its completion marker. The listing icon once
+passed the PNG size check with a cropped grid. Sample tile centres in the rendered image,
+since the outer dimensions stay correct even for a blank image. Export the layout test
+markup before replacing the stub site, while attachment metadata is still available.

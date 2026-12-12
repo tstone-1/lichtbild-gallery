@@ -121,7 +121,17 @@ mysql_client() { "$MARIADB_PREFIX/bin/mariadb" --socket="$DB_SOCKET" -u "$DB_USE
 
 db_running() { [ -S "$DB_SOCKET" ] && mysql_client -e "SELECT 1" >/dev/null 2>&1; }
 
-web_running() { [ -f "$ENV_DIR/web.pid" ] && kill -0 "$(cat "$ENV_DIR/web.pid")" 2>/dev/null; }
+# A PID file can outlive the server. Check the command before reporting or signalling it.
+web_pid() {
+	local pid command
+	[ -r "$ENV_DIR/web.pid" ] && read -r pid < "$ENV_DIR/web.pid" || return 1
+	[[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+	command="$(ps -ww -p "$pid" -o command= 2>/dev/null)" || return 1
+	[ "$command" = "$PHP_BIN -S localhost:$WP_PORT -t $WP_DIR $ENV_DIR/router.php" ] || return 1
+	printf '%s' "$pid"
+}
+
+web_running() { web_pid >/dev/null; }
 
 wp_cli() {
 	# Invoked through the pinned interpreter explicitly, so the environment is configured by
@@ -205,10 +215,12 @@ start_web() {
 	# missing router would make the environment agree that Lichtbild had broken them.
 	say "starting web server at $WP_URL (PHP $PHP_VERSION)"
 	"$PHP_BIN" -S "localhost:$WP_PORT" -t "$WP_DIR" "$ENV_DIR/router.php" >>"$WP_LOG" 2>&1 &
-	echo $! > "$ENV_DIR/web.pid"
+	local child=$!
+	echo "$child" > "$ENV_DIR/web.pid" || die "cannot record server PID"
 
 	for _ in $(seq 1 40); do
-		if curl -sS -o /dev/null "$WP_URL/wp-admin/install.php" 2>/dev/null; then
+		kill -0 "$child" 2>/dev/null || break
+		if curl --max-time 2 -sS -o /dev/null "$WP_URL/wp-admin/install.php" 2>/dev/null && [ "$(web_pid)" = "$child" ]; then
 			say "web server up"
 			return 0
 		fi
@@ -220,12 +232,13 @@ start_web() {
 }
 
 stop_web() {
-	if ! web_running; then
+	local pid
+	if ! pid="$(web_pid)"; then
 		say "web server not running"
 		return 0
 	fi
 
-	kill "$(cat "$ENV_DIR/web.pid")" 2>/dev/null
+	kill "$pid" 2>/dev/null || die "could not stop web server"
 	rm -f "$ENV_DIR/web.pid"
 	say "web server stopped"
 }
@@ -346,7 +359,18 @@ write_router() {
 	 */
 
 	$path = parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH );
-	$file = __DIR__ . '/wordpress' . $path;
+	$file = __DIR__ . '/wordpress' . rawurldecode( $path );
+
+	// The development plugin links to the whole checkout, including local fixtures.
+	$plugin = realpath( __DIR__ . '/wordpress/wp-content/plugins/lichtbild-gallery' );
+	$target = realpath( $file );
+	if ( $plugin && $target && str_starts_with( $target, $plugin . '/' ) ) {
+		if ( str_starts_with( $target, $plugin . '/assets/' ) && preg_match( '/\.(css|js)$/D', $target ) ) {
+			return false;
+		}
+		http_response_code( 404 );
+		return true;
+	}
 
 	// An existing file is served as-is, which is what the `-f` condition does on Apache.
 	if ( '' !== $path && '/' !== substr( $path, -1 ) && file_exists( $file ) && is_file( $file ) ) {
@@ -580,25 +604,32 @@ cmd_fresh_test() {
 	wp_cli eval-file "$ROOT/tests/fresh-install.php"
 }
 
+complete_dump() {
+	[ -s "$1" ] && tail -n 1 "$1" | grep -q '^-- Dump completed'
+}
+
 cmd_snapshot() {
 	db_running || start_db
-	mkdir -p "$SNAPSHOT_DIR"
-
-	"$MARIADB_PREFIX/bin/mariadb-dump" --socket="$DB_SOCKET" -u "$DB_USER" \
+	local staged
+	mkdir -p "$SNAPSHOT_DIR" || die "cannot create snapshot directory"
+	staged="$(mktemp "$BASELINE_SQL.XXXXXX")" || die "cannot stage snapshot"
+	if ! "$MARIADB_PREFIX/bin/mariadb-dump" --socket="$DB_SOCKET" -u "$DB_USER" \
 		--single-transaction --quick --no-tablespaces --default-character-set=utf8mb4 \
-		"$DB_NAME" > "$BASELINE_SQL" 2>/dev/null || die "snapshot failed"
-
-	grep -qi "Dump completed" "$BASELINE_SQL" || die "snapshot has no completion marker - truncated"
+		"$DB_NAME" > "$staged" || ! complete_dump "$staged" || ! mv -f "$staged" "$BASELINE_SQL"; then
+		rm -f "$staged"
+		die "snapshot failed or incomplete"
+	fi
 	say "snapshot: $(du -h "$BASELINE_SQL" | cut -f1) at $BASELINE_SQL"
 }
 
 cmd_reset() {
 	[ -r "$BASELINE_SQL" ] || die "no snapshot at $BASELINE_SQL - run 'snapshot' first"
+	complete_dump "$BASELINE_SQL" || die "incomplete snapshot, refusing reset"
 	need_prefix
 	db_running || start_db
 
 	say "restoring the database to its snapshot"
-	mysql_client -e "DROP DATABASE IF EXISTS \`$DB_NAME\`; CREATE DATABASE \`$DB_NAME\` DEFAULT CHARACTER SET utf8mb4;"
+	mysql_client -e "DROP DATABASE IF EXISTS \`$DB_NAME\`; CREATE DATABASE \`$DB_NAME\` DEFAULT CHARACTER SET utf8mb4;" || die "database creation failed"
 	mysql_client "$DB_NAME" < "$BASELINE_SQL" || die "restore failed"
 
 	# The point of a reset is that the migration can be run again, so verify the thing the
@@ -645,6 +676,7 @@ if [ "$FRESH" = 1 ] && { [ -z "${1:-}" ] || [ "${1#--}" != "${1:-}" ]; }; then
 fi
 
 case "${1:-}" in
+	source-only) ;;
 	setup)    shift || true
 	          if [ "$FRESH" = 1 ]; then cmd_fresh "$@"; else cmd_setup; fi ;;
 	test)     [ "$FRESH" = 1 ] || die "'test' is a fresh-environment command: tools/devenv.sh fresh test"

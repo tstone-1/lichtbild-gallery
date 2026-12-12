@@ -129,11 +129,12 @@ class Lichtbild_Repository {
 	 * Loads a gallery.
 	 *
 	 * @param int|string $id Gallery post ID, or a gallery slug.
+	 * @param bool $by_slug Look up even numeric strings by name.
 	 *
 	 * @return Lichtbild_Gallery|null The gallery, or null when it does not exist or is empty.
 	 */
-	public function gallery( $id ) {
-		$post_id = $this->resolve_id( $id, $this->gallery_type );
+	public function gallery( $id, $by_slug = false ) {
+		$post_id = $this->resolve_id( $id, $this->gallery_type, $by_slug );
 
 		if ( 0 === $post_id ) {
 			return null;
@@ -152,11 +153,12 @@ class Lichtbild_Repository {
 	 * Loads an album.
 	 *
 	 * @param int|string $id Album post ID, or an album slug.
+	 * @param bool $by_slug Look up even numeric strings by name.
 	 *
 	 * @return Lichtbild_Album|null The album, or null when it does not exist.
 	 */
-	public function album( $id ) {
-		$post_id = $this->resolve_id( $id, $this->album_type );
+	public function album( $id, $by_slug = false ) {
+		$post_id = $this->resolve_id( $id, $this->album_type, $by_slug );
 
 		if ( 0 === $post_id ) {
 			return null;
@@ -342,10 +344,10 @@ class Lichtbild_Repository {
 	 * @param array $settings Normalised settings.
 	 * @param array $items    Item records, in display order.
 	 *
-	 * @return int|bool What `update_post_meta()` returned.
+	 * @return int|bool False only if the requested state could not be saved.
 	 */
 	public static function store_gallery( $post_id, array $settings, array $items ) {
-		return update_post_meta( (int) $post_id, self::GALLERY_META_V2, wp_slash( self::gallery_record( $settings, $items ) ) );
+		return self::store_record( (int) $post_id, self::GALLERY_META_V2, self::gallery_record( $settings, $items ) );
 	}
 
 	/**
@@ -355,10 +357,34 @@ class Lichtbild_Repository {
 	 * @param array $settings Normalised album settings.
 	 * @param array $items    Member records, in display order.
 	 *
-	 * @return int|bool What `update_post_meta()` returned.
+	 * @return int|bool False only if the requested state could not be saved.
 	 */
 	public static function store_album( $post_id, array $settings, array $items ) {
-		return update_post_meta( (int) $post_id, self::ALBUM_META_V2, wp_slash( self::album_record( $settings, $items ) ) );
+		return self::store_record( (int) $post_id, self::ALBUM_META_V2, self::album_record( $settings, $items ) );
+	}
+
+	/**
+	 * Leaves conversion provenance intact on an unchanged save.
+	 *
+	 * @param int    $post_id Post being edited.
+	 * @param string $key     Gallery or album meta key.
+	 * @param array  $record  Complete unslashed editor record.
+	 * @return int|bool Meta ID or true on success, false on failure.
+	 */
+	private static function store_record( $post_id, $key, array $record ) {
+		$current = get_post_meta( $post_id, $key, true );
+
+		if ( is_array( $current ) ) {
+			unset( $current['source'] );
+			if ( $current === $record ) {
+				return true;
+			}
+		}
+
+		$result = update_post_meta( $post_id, $key, wp_slash( $record ) );
+
+		// Core also returns false when a concurrent save already wrote the same value.
+		return false === $result ? get_post_meta( $post_id, $key, true ) === $record : $result;
 	}
 
 	/**
@@ -618,11 +644,12 @@ class Lichtbild_Repository {
 	 *
 	 * @param int|string $id        A post ID or a slug.
 	 * @param string     $post_type Post type to look in.
+	 * @param bool $by_slug Whether the shortcode explicitly requested a slug.
 	 *
 	 * @return int Post ID, or 0 when nothing matched.
 	 */
-	private function resolve_id( $id, $post_type ) {
-		if ( is_numeric( $id ) ) {
+	private function resolve_id( $id, $post_type, $by_slug ) {
+		if ( ! $by_slug && is_numeric( $id ) ) {
 			$post_id = (int) $id;
 
 			return get_post_type( $post_id ) === $post_type ? $post_id : 0;

@@ -70,8 +70,8 @@ jobs:
         run: php tests/docs-index-test.php
 
       - name: Run the block editor script
-        # The only JavaScript this repository tests, and the only file whose failure mode is
-        # total and silent: `blocks.js` runs once at the top of the block editor, and a throw
+        # The block script can fail silently. Its failure mode is
+        # all or nothing: `blocks.js` runs once at the top of the block editor, and a throw
         # anywhere in it means both blocks are absent from the inserter while the page still
         # serves 200 with the script tag, the picker data and the block definitions all
         # present. Node is on every runner; this needs nothing else.
@@ -120,7 +120,11 @@ jobs:
 
       - name: Check committed packaging and outgoing Git history
         if: matrix.php == '8.2'
-        run: uv run python tests/review-tooling-test.py
+        run: |
+          uv run python tests/review-tooling-test.py
+          uv run python tests/export-custom-css-test.py
+          uv run python tests/offline-tools-test.py
+          bash tests/devenv-test.sh
 
       - name: Check the responsive gallery in a browser
         if: matrix.php == '8.2'
@@ -133,7 +137,7 @@ jobs:
           uv run --with playwright python tests/layout-test.py
 
       - name: Check the deploy script's removed-method ordering rule
-        # The only test here that covers tooling rather than the plugin, and it earns the slot:
+        # This test covers the deployment planner.
         # the rule it guards is the one whose absence would have taken the live site down on
         # 26.8.22, and `deploy.sh plan` reported "constraints: satisfied" over the order that
         # would have done it. Six cases, two of which exist only to prove the other four can
@@ -196,7 +200,7 @@ jobs:
 
       - name: Prove the harness restored every file it edited
         # The mutation harness writes to includes/ and restores by bytes, verifying each
-        # restore by digest. This is the belt to that brace, and it is here because a harness
+        # restore byte for byte. This is the belt to that brace, and it is here because a harness
         # that lies about restoring is worse than none: the next job would measure a tree
         # nobody wrote.
         run: git diff --exit-code

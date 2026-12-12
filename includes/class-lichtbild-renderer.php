@@ -196,7 +196,9 @@ class Lichtbild_Renderer {
 			$caption = $item->caption();
 
 			if ( '' !== $caption ) {
-				$attributes['data-lichtbild-caption'] = $caption;
+				// esc_attr preserves existing entities. Keep them intact through the
+				// browser's attribute decode so the lightbox receives the same HTML as AJAX.
+				$attributes['data-lichtbild-caption'] = str_replace( '&', '&amp;', $caption );
 			}
 
 			if ( ! empty( $exif_fields ) ) {
@@ -457,19 +459,17 @@ class Lichtbild_Renderer {
 			}
 
 			$cover_id = (int) $item['cover_id'];
-			$cover    = '';
+			$items    = $gallery->items();
+			$cover    = $items[0]->url( 'medium_large' );
 
+			// A gallery edit can remove the chosen cover without saving this album.
 			if ( $cover_id > 0 ) {
-				$src = wp_get_attachment_image_src( $cover_id, 'medium_large' );
-
-				if ( is_array( $src ) ) {
-					$cover = $src[0];
+				foreach ( $items as $candidate ) {
+					if ( $candidate->id() === $cover_id ) {
+						$cover = $candidate->url( 'medium_large' ) ?: $cover;
+						break;
+					}
 				}
-			}
-
-			if ( '' === $cover ) {
-				$items = $gallery->items();
-				$cover = ! empty( $items ) ? $items[0]->url( 'medium_large' ) : '';
 			}
 
 			if ( '' === $cover ) {

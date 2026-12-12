@@ -71,8 +71,14 @@ ftp() {
 }
 remote_size() { wc -c < "$REMOTE/$1" | tr -d '[:space:]'; }
 remote_digest() {
-    if [ "$MODE" = digest-fail ]; then printf mismatch; else shasum "$REMOTE/$1" | cut -d' ' -f1; fi
+    if [ "$MODE" = digest-fail ]; then printf mismatch; else shasum -a 256 "$REMOTE/$1" | cut -d' ' -f1; fi
 }
+
+shasum() { return 1; }
+if put_chunked code.php > "$TEST_TMP/log" 2>&1 || [ "$published" -ne 0 ] || ! cmp -s "$TEST_TMP/original" "$REMOTE/code.php"; then
+    fail 'failed digest reached publication'
+else pass 'failed digest stops before upload'; fi
+unset -f shasum
 
 for MODE in fail digest-fail rename-fail success; do
     cp "$TEST_TMP/original" "$REMOTE/code.php"
@@ -166,6 +172,6 @@ if cmd_push > "$TEST_TMP/log" 2>&1 && [ -e "$TEST_TMP/unexpected" ]; then
     pass 'a committed upload set passes the commit check'
 else fail 'clean committed tree refused'; cat "$TEST_TMP/log"; fi
 
-expected=13
+expected=14
 echo "upload tests: $cases of $expected, failing: $fails"
 [ "$fails" -eq 0 ] && [ "$cases" -eq "$expected" ]

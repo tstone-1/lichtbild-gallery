@@ -123,6 +123,12 @@ class Lichtbild_Migration {
 			)
 		);
 
+		// get_col() returns an empty list both for no matches and for a failed query.
+		if ( '' !== $wpdb->last_error ) {
+			$errors[] = __( 'The list of galleries or albums could not be read. Nothing was renamed.', 'lichtbild-gallery' );
+			return null;
+		}
+
 		foreach ( $ids as $id ) {
 			$id   = (int) $id;
 			$data = get_post_meta( $id, $source_key, true );

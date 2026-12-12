@@ -371,6 +371,18 @@ check(
 	`transforms from: ${ tags.join( ', ' ) || '(nothing)' }`
 );
 
+for ( const name of [ 'lichtbild/gallery', 'lichtbild/album' ] ) {
+	const match = registered[ name ].transforms.from[ 0 ].isMatch;
+	check( name + ' converts only representable shortcodes',
+		match( { named: { id: '12' } } ) &&
+		! match( { named: { id: '12-summer' } } ) &&
+		! match( { named: { slug: '2024' } } ) &&
+		! match( { named: { id: '12', page: '2' } } ) &&
+		! match( { named: { id: '0' } } ) &&
+		! match( { named: { id: '9007199254740993' } } )
+	);
+}
+
 const shortcodeAttr = registered[ 'lichtbild/gallery' ].transforms.from[ 0 ].attributes.id.shortcode;
 
 check(

@@ -44,11 +44,11 @@ stay pinned exactly where search engines already have them. The paths are filter
 - **The justified grid is pure CSS.** Every item is sized and grown in proportion to its own
   aspect ratio, so a flex row settles at one shared height with no measuring and no layout pass
   after the images load. Envira needed Isotope, which cannot lay out until the images arrive.
-- **Grid images are WordPress derivatives with a `srcset`**, not the full-size original — 72 KB
-  against 239 KB on a sample thumbnail.
-- **PhotoSwipe 5 is imported on first click**, so a page of galleries costs no JavaScript until
-  someone opens an image, and assets are enqueued only once a gallery has actually rendered.
-- Intrinsic `width`/`height` on every image, so nothing shifts as the page loads.
+- **Grid images use WordPress derivatives and a `srcset` when available.** A sample
+  thumbnail weighed 72 KB against 239 KB for the original.
+- **PhotoSwipe 5 loads when the lightbox opens.** A smaller script handles gallery
+  interactions, including tag filters, pagination and links to individual photographs.
+- Known image dimensions reserve space while photographs load.
 - Server-side tag filtering that spans the whole gallery rather than the rendered page.
 
 On the site it was built for, gallery permalinks went from **395 KB to 60 KB**.
@@ -60,10 +60,10 @@ WordPress 6.0+, PHP 8.2+. No build step, no npm dependency at runtime, no bundle
 
 ## Installing
 
-Copy the plugin directory into `wp-content/plugins/` and activate it. With Envira still active it
-does nothing by default — the takeover setting under **Settings → Lichtbild** defaults to `auto`,
-which means "handle `[envira-gallery]` only while Envira is inactive". That is deliberate: it lets
-you install it on a live site and change nothing until you choose to.
+Copy the plugin directory into `wp-content/plugins/` and activate it. The takeover modes
+under **Settings > Lichtbild** apply only before migration on sites that used Envira.
+After migration Lichtbild handles the old shortcodes. On a new site without Envira content
+it leaves those shortcodes alone.
 
 | mode | behaviour |
 |---|---|

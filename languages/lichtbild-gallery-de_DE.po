@@ -1309,3 +1309,17 @@ msgstr "Einige Menülinks auf Galerien, Alben oder Bild-Schlagwörter konnten ni
 #: includes/class-lichtbild-settings.php
 msgid "renders a gallery."
 msgstr "gibt eine Galerie aus."
+
+#: includes/class-lichtbild-album-editor.php
+msgid "The album could not be saved. Please try again."
+msgstr "Das Album konnte nicht gespeichert werden. Bitte versuche es erneut."
+
+#: includes/class-lichtbild-migration.php
+msgid "The list of galleries or albums could not be read. Nothing was renamed."
+msgstr "Die Liste der Galerien oder Alben konnte nicht gelesen werden. Es wurde nichts umbenannt."
+
+#. translators: %d: Attachment ID.
+#: includes/class-lichtbild-editor.php
+#, php-format
+msgid "The gallery was saved, but tags could not be saved for image %d. Check the image tags and try again."
+msgstr "Die Galerie wurde gespeichert, aber die Schlagwörter für Bild %d konnten nicht gespeichert werden. Prüfe die Schlagwörter und versuche es erneut."

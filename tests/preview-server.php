@@ -35,23 +35,27 @@ require LICHTBILD_DIR . 'includes/class-lichtbild-exif.php';
 require LICHTBILD_DIR . 'includes/class-lichtbild-renderer.php';
 require LICHTBILD_DIR . 'includes/class-lichtbild-ajax.php';
 
-$fixture = getenv( 'LICHTBILD_FIXTURE' );
-$fixture = $fixture ? $fixture : __DIR__ . '/fixture.json';
+$path = parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH );
 
-if ( ! is_readable( $fixture ) ) {
-	http_response_code( 500 );
-	echo 'fixture not readable: ' . htmlspecialchars( $fixture );
+// The document root also contains private fixtures and local configuration.
+if ( '/' !== $path && '/wp-admin/admin-ajax.php' !== $path ) {
+	if ( preg_match( '#^/assets/[\w./-]+\.(?:css|js)$#D', (string) $path ) ) {
+		$file = realpath( LICHTBILD_DIR . ltrim( $path, '/' ) );
+		if ( $file && str_starts_with( $file, LICHTBILD_DIR . 'assets/' ) && is_file( $file ) ) {
+			return false;
+		}
+	}
+	http_response_code( 404 );
 	exit;
 }
 
-Lichtbild_Test_Site::load( $fixture );
-
-$path = parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH );
-
-// Let the built-in server deliver anything that exists on disk.
-if ( '/' !== $path && file_exists( LICHTBILD_DIR . ltrim( $path, '/' ) ) ) {
-	return false;
+$fixture = getenv( 'LICHTBILD_FIXTURE' ) ?: __DIR__ . '/fixture.json';
+if ( ! is_readable( $fixture ) ) {
+	http_response_code( 500 );
+	exit( 'fixture not readable' );
 }
+
+Lichtbild_Test_Site::load( $fixture );
 
 $repository = new Lichtbild_Repository();
 $assets     = new Lichtbild_Assets( new Lichtbild_Settings() );
@@ -184,7 +188,7 @@ window.LichtbildSettings = {
 	i18n: {
 		close: 'Close', next: 'Next', previous: 'Previous', zoom: 'Zoom',
 		download: 'Download', share: 'Share', shareOn: 'Share on %s',
-		copyLink: 'Copy link', copied: 'Link copied'
+		copyLink: 'Copy link', copied: 'Link copied', loadFailed: 'This page could not be loaded.'
 	}
 };
 </script>

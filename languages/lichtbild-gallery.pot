@@ -1080,3 +1080,17 @@ msgstr ""
 msgctxt "block keyword"
 msgid "photos"
 msgstr ""
+
+#: includes/class-lichtbild-album-editor.php
+msgid "The album could not be saved. Please try again."
+msgstr ""
+
+#: includes/class-lichtbild-migration.php
+msgid "The list of galleries or albums could not be read. Nothing was renamed."
+msgstr ""
+
+#. translators: %d: Attachment ID.
+#: includes/class-lichtbild-editor.php
+#, php-format
+msgid "The gallery was saved, but tags could not be saved for image %d. Check the image tags and try again."
+msgstr ""

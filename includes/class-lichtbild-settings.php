@@ -122,7 +122,7 @@ class Lichtbild_Settings {
 	 * Deliberately a bare query calling nothing else: it is the single observation both stored
 	 * answers are derived from, and anything it called would be something that reads one of them.
 	 *
-	 * @return bool True when Envira gallery or album records exist.
+	 * @return bool|null Null on query failure, otherwise true when Envira gallery or album records exist.
 	 */
 	private function has_envira_history() {
 		global $wpdb;
@@ -137,7 +137,7 @@ class Lichtbild_Settings {
 			"SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key IN ( '_eg_gallery_data', '_eg_album_data' )"
 		);
 
-		return (int) $found > 0;
+		return null === $found ? null : (int) $found > 0;
 	}
 
 	/**
@@ -209,25 +209,48 @@ class Lichtbild_Settings {
 		 * an interrupted first migration arrives here with no option and owned rows, and would be
 		 * declared finished.
 		 */
-		if ( null === $schema && $this->has_owned_content() ) {
-			update_option( self::OPTION_SCHEMA, self::SCHEMA_MIGRATED );
-
-			$schema = (string) self::SCHEMA_MIGRATED;
-		}
-
 		$scheme = get_option( self::OPTION_SLUG_SCHEME, '' );
+
+		if ( null === $schema ) {
+			// A generic scheme may already be durable when the schema write failed.
+			$owned = 'generic' === $scheme ? true : $this->has_owned_content();
+			if ( null === $owned ) {
+				return;
+			}
+			if ( $owned ) {
+				$this->initialise_schema();
+				$schema = self::SCHEMA_MIGRATED;
+			}
+		}
 
 		if ( 'envira' === $scheme || 'generic' === $scheme ) {
 			return;
 		}
 
-		$history = ( null !== $schema && (int) $schema >= self::SCHEMA_MIGRATED )
-			|| $this->has_envira_history();
+		$history = (int) $schema >= self::SCHEMA_MIGRATED ? true : $this->has_envira_history();
+		if ( null === $history ) {
+			return;
+		}
 
-		update_option( self::OPTION_SLUG_SCHEME, $history ? 'envira' : 'generic' );
+		$scheme = $history ? 'envira' : 'generic';
+		update_option( self::OPTION_SLUG_SCHEME, $scheme );
+		if ( get_option( self::OPTION_SLUG_SCHEME ) !== $scheme ) {
+			return;
+		}
 
 		if ( ! $history && null === $schema ) {
-			update_option( self::OPTION_SCHEMA, self::SCHEMA_MIGRATED );
+			$this->initialise_schema();
+		}
+	}
+
+	/**
+	 * Discards rules cached under legacy type names during an earlier failed setup.
+	 *
+	 * @return void
+	 */
+	private function initialise_schema() {
+		if ( update_option( self::OPTION_SCHEMA, self::SCHEMA_MIGRATED ) ) {
+			delete_option( 'rewrite_rules' );
 		}
 	}
 
@@ -242,7 +265,7 @@ class Lichtbild_Settings {
 	 * constant it copies would make this answer false on a site full of galleries -- which is
 	 * the failure it exists to prevent, arriving by another route.
 	 *
-	 * @return bool True when the site holds galleries or albums under Lichtbild's own types.
+	 * @return bool|null Null on query failure, otherwise true when the site holds galleries or albums under Lichtbild's own types.
 	 */
 	private function has_owned_content() {
 		global $wpdb;
@@ -254,7 +277,7 @@ class Lichtbild_Settings {
 			"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type IN ( 'lichtbild_gallery', 'lichtbild_album' )"
 		);
 
-		return (int) $found > 0;
+		return null === $found ? null : (int) $found > 0;
 	}
 
 	/**

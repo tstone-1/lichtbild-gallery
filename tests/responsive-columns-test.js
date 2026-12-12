@@ -61,7 +61,7 @@ function check( label, ok, detail ) {
  * @return {Array<{condition: string, rules: Array<{selectors: string[], body: string}>}>} Contexts.
  */
 function contexts( css ) {
-	const out = [ { condition: '', rules: [] } ];
+	const out = [];
 	let i = 0;
 
 	while ( i < css.length ) {
@@ -88,7 +88,11 @@ function contexts( css ) {
 
 		const end = matchBrace( css, brace );
 
-		out[ 0 ].rules.push( {
+		// A base rule after a media block wins at equal specificity.
+		if ( ! out.length || out[ out.length - 1 ].condition ) {
+			out.push( { condition: '', rules: [] } );
+		}
+		out[ out.length - 1 ].rules.push( {
 			selectors: css.slice( i, brace ).split( ',' ).map( ( s ) => s.trim() ).filter( Boolean ),
 			body: css.slice( brace + 1, end ),
 		} );

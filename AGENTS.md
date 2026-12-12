@@ -7,8 +7,8 @@ version of.
 **Public and GPL-2.0-or-later**, with `LICENSE`, `README.md` and a wordpress.org-format
 `readme.txt`. `github.com/tstone-1/lichtbild-gallery` has been public since 2026-08-09 and the
 plugin was submitted to wordpress.org the same day, approved and published on **2026-08-27**, and
-is listed at `wordpress.org/plugins/lichtbild-gallery/`. The current release is **26.11.0**, live
-on the site and in the directory since 2026-11-01; the dated history is under *Submitting to
+is listed at `wordpress.org/plugins/lichtbild-gallery/`. The current release is **26.11.1**, live
+on the site and in the directory since 2026-11-27; the dated history is under *Submitting to
 wordpress.org* below.
 
 - *A status line carries a date because it expires* — this paragraph once said private and
@@ -20,7 +20,7 @@ The two rules below are what being public makes non-negotiable rather than tidy:
   The hostname, the FTP account and the table prefix live in gitignored files, and the reason is
   that *together* they are reconnaissance even though no single one is a password.
 - **Envira is named only nominatively**, to say what is read and what is replaced, and the plugin
-  header, `README.md` and `LICENSE` all state that this is not affiliated with or endorsed by
+  header, `README.md` and `readme.txt` all state that this is not affiliated with or endorsed by
   Envira Gallery or Awesome Motive. It contains no Envira code, which was established by
   comparison rather than by assertion: every source file here against all 481 Envira PHP, JS and
   CSS files, and not one pair of lines in common.
@@ -31,7 +31,7 @@ The two rules below are what being public makes non-negotiable rather than tidy:
 > submission over it, three published plugins in that directory already leading with the word.
 > In this file and the deploy records this paragraph is the only place the former names appear
 > as themselves; the changelog's two rename entries and the code that still accepts their old
-> deep links are the other two. Everywhere else names everything by its *current* identifiers,
+> deep links are the other two. Other entries use *current* identifiers,
 > including in entries describing releases that shipped under a former name, because the
 > alternative is documentation that cannot be grepped against the code it documents. Read a
 > class or file name in an old entry as "the thing now called that". Dates, counts and measured
@@ -94,7 +94,7 @@ changes when its old records are deleted, and its published URLs must not change
   `[envira-gallery id="N"]` still names the same row and no permalink moves. A
   create-and-import design would need an ID map forever.
 - **Nothing is destroyed.** `_eg_gallery_data` is untouched; the converted record is written
-  under a new key. Rollback restores the post types and forgets the new key — no data is
+  under a new key. Rollback restores the post types and retains edits — no data is
   reconstructed because none was lost.
 - **`plan()` is separable from `migrate()`**, so the confirmation screen counts come from the
   code that does the work.
@@ -216,7 +216,7 @@ does still refuse.
 
 There is no WordPress in the loop. `tests/wp-stubs.php` implements the WordPress functions Lichtbild
 calls, backed by a fixture exported from the live database, and `tests/render-test.php`
-renders **every gallery on the site** and asserts the markup.
+renders the retained Envira galleries and checks their markup.
 
 ```sh
 # 1. one-off: tests/.db.json with the wp-config.php values (gitignored). Its "host" is NOT
@@ -287,7 +287,7 @@ the stub suite, which runs in seconds with no infrastructure.
 
 **Deeper entries — full text in [`docs/lessons.md`](docs/lessons.md):**
 
-- *The editors, against real infrastructure* — 26 checks across two scripts, and the
+- *The editors, against real infrastructure* — 27 checks across two scripts, and the
   precondition is checked before anything is changed — `reset` restores production's
   `active_plugins`, with Envira running.
 - *The one thing even that does not prove: the browser round trip* — an identical render is
@@ -408,9 +408,9 @@ They live in two gitignored places instead, both machine-local:
   Its `host` is **not** `wp-config.php`'s `DB_HOST`, which says `localhost`; use the hosting
   account's own name.
 
-The password is never in either. It is in the macOS login keychain, looked up by host and account
-at the moment of use, piped straight into a `.netrc` in a 0700 temp dir that is removed on exit —
-never rendered, never an argument, never a log line.
+The database file includes its password. Keep backups private too. The FTPS password stays
+in the login keychain until deployment writes a temporary .netrc in a 0700 directory,
+removed on exit. Never put it in arguments or logs.
 
 **The hosting shape and the stack versions moved to `AGENTS.local.md`, which is gitignored.**
 They are facts about the target rather than about the plugin, and the rule stated above applies to
@@ -440,7 +440,7 @@ nitpicks, all real and all addressed in 26.8.25. Full text in [`docs/lessons.md`
   a behaviour change that silently retired an existing mutation, two more that went `BROKEN` —
   plus Plugin Check reading the text domain from the directory name, and the gitignore near-miss
   that would have published the deployment host.
-- *The fourth review, and the two renamed-name consumers nobody had counted* (2026-11-27) —
+- *The fourth review, and the two renamed-name consumers nobody had counted (2026-11-27)* —
   classic menu items key off the post type name and vanished after every migration; an
   interrupted first migration was declared finished. Both found by reading, both measured.
 

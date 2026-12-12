@@ -17,7 +17,7 @@
  * lies is worse than none — `SURVIVED` reads as a gap in the tests rather than a gap in the
  * harness, which is the most misleading verdict it can produce:
  *
- * - **Files are restored by BYTES and the restore is verified by digest.** Reading and writing
+ * - **Files are restored by BYTES and the restore is verified by comparison.** Reading and writing
  *   as text rewrites line endings on some platforms, and the comparison that would catch it is
  *   read back through the same translation, so it passes for the reason it broke.
  * - **A mutation whose target text is not found, or is found twice, is BROKEN, not SURVIVED.**
@@ -33,6 +33,8 @@
  */
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals
+
+require_once __DIR__ . '/mutation-runner.php';
 
 $root = dirname( __DIR__ ) . '/';
 
@@ -239,8 +241,8 @@ $mutations = array(
 	array(
 		'id'      => 'E7',
 		'file'    => $metabox,
-		'find'    => "|| isset( \$seen[ \$key ] ) ) {",
-		'replace' => "|| false ) {",
+		'find'    => "\$rows[ \$key ] = \$submitted[ \$key ];",
+		'replace' => "\$rows[] = \$submitted[ \$key ];",
 		'expect'  => 'a row named twice is stored once',
 		'why'     => 'a duplicated key would silently double an image',
 	),
@@ -255,8 +257,8 @@ $mutations = array(
 	array(
 		'id'      => 'E9',
 		'file'    => $editor,
-		'find'    => "\t\twp_set_object_terms(\n\t\t\t\$attachment_id,",
-		'replace' => "\t\t\$attachment_id = 0;\n\n\t\twp_set_object_terms(\n\t\t\t\$attachment_id,",
+		'find'    => "\t\t\$result = wp_set_object_terms(\n\t\t\t\$attachment_id,",
+		'replace' => "\t\t\$attachment_id = 0;\n\n\t\t\$result = wp_set_object_terms(\n\t\t\t\$attachment_id,",
 		'expect'  => 'tags submitted by the editor are stored',
 		'why'     => 'the tag write has to reach the attachment it names',
 	),
@@ -649,8 +651,8 @@ $mutations = array(
 	array(
 		'id'      => 'AE13',
 		'file'    => $album_editor,
-		'find'    => "\t\tforeach ( \$this->ordered_rows( \$submitted, \$order ) as \$row ) {",
-		'replace' => "\t\tforeach ( array_values( \$submitted ) as \$row ) {",
+		'find'    => "\t\tforeach ( \$this->ordered_rows( \$submitted, \$order ) as \$key => \$row ) {",
+		'replace' => "\t\tforeach ( \$submitted as \$key => \$row ) {",
 		'expect'  => 'stored album order follows the submitted order',
 		'why'     => 'the album\'s half of the collect pair; AE5 proves the order argument, not the route',
 	),
@@ -764,16 +766,16 @@ $mutations = array(
 	array(
 		'id'      => 'SL1',
 		'file'    => $repository,
-		'find'    => "return update_post_meta( (int) \$post_id, self::ALBUM_META_V2, wp_slash( self::album_record( \$settings, \$items ) ) );",
-		'replace' => "return update_post_meta( (int) \$post_id, self::ALBUM_META_V2, self::album_record( \$settings, \$items ) );",
+		'find'    => "self::album_record( \$settings, \$items ) );",
+		'replace' => "self::album_record( \$settings, wp_unslash( \$items ) ) );",
 		'expect'  => 'a backslash in a caption survives the save',
 		'why'     => 'the metadata layer unslashes what it stores, so an unslashed value loses a level',
 	),
 	array(
 		'id'      => 'SL2',
 		'file'    => $repository,
-		'find'    => "return update_post_meta( (int) \$post_id, self::GALLERY_META_V2, wp_slash( self::gallery_record( \$settings, \$items ) ) );",
-		'replace' => "return update_post_meta( (int) \$post_id, self::GALLERY_META_V2, self::gallery_record( \$settings, \$items ) );",
+		'find'    => "self::gallery_record( \$settings, \$items ) );",
+		'replace' => "self::gallery_record( \$settings, wp_unslash( \$items ) ) );",
 		'expect'  => 'a save round-trips the gallery byte for byte',
 		'why'     => 'the same defect on the gallery side, and it shipped; both editors and block creation write through this one call since 26.10.0',
 	),
@@ -1033,7 +1035,7 @@ $mutations = array(
 	array(
 		'id'      => 'SLUG1',
 		'file'    => 'includes/class-lichtbild-settings.php',
-		'find'    => "\t\t\$scheme = get_option( self::OPTION_SLUG_SCHEME, '' );\n\n\t\tif ( 'envira' === \$scheme || 'generic' === \$scheme ) {\n\t\t\treturn;\n\t\t}\n\n",
+		'find'    => "\t\tif ( 'envira' === \$scheme || 'generic' === \$scheme ) {\n\t\t\treturn;\n\t\t}\n\n",
 		'replace' => "",
 		'expect'  => 'the scheme is recorded, not re-derived',
 		'why'     => 'deriving the scheme on every request moves 57 indexed urls the day somebody deletes an old meta key -- an action that looks nothing like a permalink change',
@@ -1049,7 +1051,7 @@ $mutations = array(
 	array(
 		'id'      => 'FRESH1',
 		'file'    => 'includes/class-lichtbild-settings.php',
-		'find'    => "\t\tif ( ! \$history && null === \$schema ) {\n\t\t\tupdate_option( self::OPTION_SCHEMA, self::SCHEMA_MIGRATED );\n\t\t}",
+		'find'    => "\t\tif ( ! \$history && null === \$schema ) {\n\t\t\t\$this->initialise_schema();\n\t\t}",
 		'replace' => "",
 		'expect'  => 'a site that never had envira starts on lichtbild storage',
 		'why'     => 'without it a brand new install registers post types literally named envira and every editor screen refuses to work, telling the owner their gallery is in a format the site has never had',
@@ -1181,6 +1183,22 @@ $mutations = array(
 		'replace' => "\t\t\t\t'alt'      => '',",
 		'expect'  => 'image has alt attribute',
 		'why'     => 'an empty value is dropped from the attribute list, so the image goes unlabelled',
+	),
+	array(
+		'id'      => 'GRID_SRC',
+		'file'    => $renderer,
+		'find'    => "'src'      => \$src,",
+		'replace' => "'data-src' => \$src,",
+		'expect'  => 'image has src',
+		'why'     => 'a resolved URL can still be omitted from the image',
+	),
+	array(
+		'id'      => 'SERVER_FIELD',
+		'file'    => $editor,
+		'find'    => "esc_attr( \$name . '[link]' )",
+		'replace' => "esc_attr( \$name . '[other]' )",
+		'expect'  => 'both item templates carry every record field',
+		'why'     => 'the client field alone used to satisfy both halves',
 	),
 	array(
 		'id'      => 'B23',
@@ -1748,9 +1766,7 @@ $mutations = array(
 		'why'     => 'this is where every hook the plugin uses is actually registered',
 	),
 	// The three below pin checks that replaced, or were found by, the vanished-check verdict.
-	// `image has src` used to sit in the per-item loop and no mutation could kill it: the
-	// renderer drops an item with no src, so a figure without one cannot exist and the assertion
-	// held by construction. These state the same property as a count, which is falsifiable.
+	// Count dropped figures independently of GRID_SRC, which checks the output attribute.
 	array(
 		'id'      => 'B90',
 		'file'    => $renderer,
@@ -1872,8 +1888,8 @@ $mutations = array(
 	array(
 		'id'      => 'B96',
 		'file'    => $renderer,
-		'find'    => "\t\t\t\t'data-pswp-width'  => \$lightbox['width'] > 0 ? (string) \$lightbox['width'] : '',",
-		'replace' => "\t\t\t\t'data-pswp-width'  => (string) \$lightbox['width'],",
+		'find'    => "\t\t\t\t'data-pswp-height' => \$lightbox['height'] > 0 ? (string) \$lightbox['height'] : '',",
+		'replace' => "\t\t\t\t'data-pswp-height' => (string) \$lightbox['height'],",
 		'expect'  => 'orphan item carries no lightbox dimensions',
 		'why'     => 'a 0x0 slide is what photoswipe divides by; an unmeasurable item must not reach it',
 	),
@@ -1977,8 +1993,8 @@ $mutations = array(
 	array(
 		'id'      => 'LC1',
 		'file'    => $settings_php,
-		'find'    => "\t\tif ( null === \$schema && \$this->has_owned_content() ) {",
-		'replace' => "\t\tif ( false && null === \$schema && \$this->has_owned_content() ) {",
+		'find'    => "\t\t\tif ( \$owned ) {",
+		'replace' => "\t\t\tif ( false && \$owned ) {",
 		'expect'  => 'reinstalling after uninstall finds the content it kept',
 		'why'     => 'uninstall keeps the galleries and deletes the options that find them',
 	),
@@ -2141,7 +2157,7 @@ $mutations = array(
 	array(
 		'id'      => 'HELD1',
 		'file'    => $album_editor,
-		'find'    => "\t\t\t\t\t\$items[] = \$held[ \$gallery_id ];",
+		'find'    => "\t\t\t\t\t\$items[] = \$held[ \$key ];",
 		'replace' => "\t\t\t\t\t// dropped.",
 		'expect'  => 'an album save keeps a member it already holds when the person saving cannot edit it',
 		'why'     => 'a member is removed from the album by any save from someone who cannot edit it',
@@ -2149,7 +2165,7 @@ $mutations = array(
 	array(
 		'id'      => 'HELD2',
 		'file'    => $album_editor,
-		'find'    => "\t\t\t\t\t\$items[] = \$held[ \$gallery_id ];",
+		'find'    => "\t\t\t\t\t\$items[] = \$held[ \$key ];",
 		'replace' => "\t\t\t\t\t\$items[] = array( 'id' => \$gallery_id, 'cover_id' => 0, 'caption' => sanitize_text_field( (string) ( \$row['caption'] ?? '' ) ) );",
 		'expect'  => 'an album save keeps a member it already holds when the person saving cannot edit it',
 		'why'     => 'the cover and caption the screen did not offer for editing would be taken from the request',
@@ -2441,7 +2457,6 @@ foreach ( $mutations as $mutation ) {
 
 	$path     = $root . $mutation['file'];
 	$original = file_get_contents( $path );
-	$before   = md5( $original );
 	$found    = substr_count( $original, $mutation['find'] );
 
 	if ( 1 !== $found ) {
@@ -2451,20 +2466,8 @@ foreach ( $mutations as $mutation ) {
 		continue;
 	}
 
-	// Bytes in, bytes out. Text mode would rewrite line endings on some platforms and the
-	// comparison that should catch it reads back through the same translation.
-	file_put_contents( $path, str_replace( $mutation['find'], $mutation['replace'], $original ) );
-
-	$result = lichtbild_run_suite();
-
-	file_put_contents( $path, $original );
-
-	if ( md5( (string) file_get_contents( $path ) ) !== $before ) {
-		printf( "%-5s %-9s %s\n", $mutation['id'], 'BROKEN', 'the restore did not reproduce ' . $mutation['file'] . ' byte for byte' );
-		$problems[] = $mutation['id'];
-
-		continue;
-	}
+	$changed = str_replace( $mutation['find'], $mutation['replace'], $original );
+	$result  = lichtbild_run_mutant( $path, $original, $changed, 'lichtbild_run_suite' );
 
 	if ( ! $result['ok'] ) {
 		printf( "%-5s %-9s %s\n", $mutation['id'], 'BROKEN', $result['note'] );

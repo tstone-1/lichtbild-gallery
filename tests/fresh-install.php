@@ -236,14 +236,25 @@ out(
 $html = do_shortcode( '[lichtbild-gallery id="' . $gallery_id . '"]' );
 
 out( 'the shortcode renders a gallery', false !== strpos( $html, 'lichtbild-wrap' ) );
-$item_nodes = substr_count( $html, 'lichtbild-item' );
-out( 'it renders three items', $item_nodes >= 3, $item_nodes . ' item nodes' );
-out( 'images carry a srcset', false !== strpos( $html, 'srcset=' ) );
-out(
-	'grid images are derivatives, not the full-size file',
-	false === strpos( $html, 'fresh-1.jpg" ' ) || false !== strpos( $html, '-768x' ) || false !== strpos( $html, '-1024x' ),
-	'a derivative width appears in the markup'
-);
+$document = new DOMDocument();
+$document->loadHTML( $html, LIBXML_NOERROR | LIBXML_NONET );
+$xpath = new DOMXPath( $document );
+$nodes = $xpath->query( '//figure/a[@data-lichtbild-item]' );
+$rendered = array();
+$responsive = true;
+$derivatives = true;
+foreach ( $nodes as $node ) {
+	$id = (int) $node->getAttribute( 'data-lichtbild-item' );
+	$rendered[] = $id;
+	$image = $xpath->query( './img', $node )->item( 0 );
+	$srcset = wp_get_attachment_image_srcset( $id, 'medium_large' );
+	$responsive = $responsive && $srcset && $srcset === $image?->getAttribute( 'srcset' );
+	$source = wp_get_attachment_image_src( $id, 'medium_large' );
+	$derivatives = $derivatives && ! empty( $source[3] ) && $source[0] === $image?->getAttribute( 'src' );
+}
+out( 'it renders three items in order', $ids === $rendered, implode( ',', $rendered ) );
+out( 'grid images carry their own srcset', $responsive && 3 === count( $rendered ) );
+out( 'grid images are derivatives, not the full-size file', $derivatives && 3 === count( $rendered ) );
 out( 'the caption survived the save path', false !== strpos( $html, 'Caption 1' ) );
 
 // ---------------------------------------------------------------- over HTTP, as a visitor

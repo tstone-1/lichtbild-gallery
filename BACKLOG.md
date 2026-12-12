@@ -81,8 +81,7 @@ the diagnostic cascade that inflated a dozen red sets.
   precisely because it means the reasoning was sound rather than lucky.
 
   What replaced it is a bigger gap: **that session ran against a WordPress built for it, and
-  nothing re-runs it.** `tests/blocks-js-test.js` still only proves the script parses and
-  registers. A browser check of the editor is not in CI and would need a WordPress in CI to be.
+  nothing re-runs it.** `tests/blocks-js-test.js` checks the script in a simulated editor. A browser check of the editor is not in CI and would need a WordPress in CI to be.
 
 ## Code
 
@@ -126,10 +125,3 @@ Since 26.8.21 that fallback is consulted **only** where it means something: a si
 history returns `true` outright, because there is neither an option to inherit nor a migration to
 have copied one, and inheriting Envira's "off" default gave a brand-new gallery a permalink with
 no photographs on it.
-
-## Documentation
-
-- **`docs/lessons.md` refers to 26.8.3, which never existed as a released version.** Albums gained a
-  record of their own under that number, but the album editor landed before anything was
-  deployed, so the version constant went 26.8.2 to 26.8.4 directly. The prose is describing a
-  milestone rather than a release; it should say so.

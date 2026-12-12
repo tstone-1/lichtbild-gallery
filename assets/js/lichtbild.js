@@ -12,6 +12,8 @@
 	var settings = window.LichtbildSettings || {};
 	var i18n = settings.i18n || {};
 	var photoSwipePromise = null;
+	// Grids share the viewport and hash, even when a page embeds the same gallery twice.
+	var viewerBusy = false;
 
 	/**
 	 * Matches a deep-link fragment, naming the gallery and the image.
@@ -141,11 +143,6 @@
 		this.page = this.config.page || 1;
 		this.slideCache = Object.create( null );
 		this.pending = false;
-		// True from the moment a lightbox is requested until it closes. Opening waits for the
-		// PhotoSwipe import and, on a paginated gallery, a slide request, and a double click
-		// landed in that wait: two instances stacked, each bound the arrow keys and wrote the
-		// hash, and the visitor had to close twice.
-		this.opening = false;
 		this.sequence = 0;
 		this.activeTag = '';
 
@@ -253,11 +250,11 @@
 		var wantedId = parseInt( link.getAttribute( 'data-lichtbild-item' ), 10 ) || 0;
 		var wantedKey = link.getAttribute( 'data-lichtbild-key' ) || '';
 
-		if ( this.opening ) {
+		if ( viewerBusy ) {
 			return;
 		}
 
-		this.opening = true;
+		viewerBusy = true;
 
 		Promise.all( [ loadPhotoSwipe(), this.slides() ] ).then( function ( results ) {
 			var PhotoSwipe = results[ 0 ];
@@ -285,7 +282,7 @@
 			// so give the browser back what it would have done: follow the link to the image.
 			// Silent failure is the one outcome a visitor cannot work around, and this is the
 			// only path where the plugin has already taken the default action away.
-			self.opening = false;
+			viewerBusy = false;
 			window.location.href = link.href;
 		} );
 	};
@@ -333,7 +330,7 @@
 		} );
 
 		pswp.on( 'destroy', function () {
-			self.opening = false;
+			viewerBusy = false;
 			self.clearHash();
 		} );
 
@@ -481,10 +478,15 @@
 					copyButton.addEventListener( 'click', function ( event ) {
 						event.stopPropagation();
 
-						if ( navigator.clipboard ) {
+						var manual = function () {
+							window.prompt( i18n.copyLink || 'Copy link', shareUrl );
+						};
+						if ( navigator.clipboard && navigator.clipboard.writeText ) {
 							navigator.clipboard.writeText( shareUrl ).then( function () {
 								copyButton.textContent = i18n.copied || 'Link copied';
-							} );
+							}, manual );
+						} else {
+							manual();
 						}
 					} );
 
@@ -741,11 +743,11 @@
 		var self = this;
 		var wantedId = parseInt( match[ 2 ], 10 );
 
-		if ( this.opening ) {
+		if ( viewerBusy ) {
 			return;
 		}
 
-		this.opening = true;
+		viewerBusy = true;
 
 		Promise.all( [ loadPhotoSwipe(), this.allSlides() ] ).then( function ( results ) {
 			var slides = results[ 1 ];
@@ -759,14 +761,14 @@
 				}
 			}
 
-			self.opening = false;
+			viewerBusy = false;
 		} ).catch( function () {
 			// Nothing to fall back to here -- no click was intercepted, the page is simply
 			// loaded at a deep link. The grid is already rendered and the linked image is in
 			// it, so leaving the page as it stands is the correct outcome; what matters is that
 			// the rejection is consumed, and that `loadPhotoSwipe()` has cleared its cache so a
 			// click afterwards can still succeed.
-			self.opening = false;
+			viewerBusy = false;
 		} );
 	};
 

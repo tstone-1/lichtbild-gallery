@@ -152,12 +152,13 @@ class Lichtbild_Exif {
 	 * @return string Formatted shutter speed.
 	 */
 	private static function format_shutter( $seconds ) {
-		if ( $seconds >= 1.0 ) {
-			/* translators: %s: exposure time in seconds. */
-			return sprintf( __( '%s s', 'lichtbild-gallery' ), self::trim_zeros( $seconds ) );
-		}
-
 		$denominator = (int) round( 1 / $seconds );
+
+		// A rounded reciprocal changes long fractional exposures such as 0.8 s.
+		if ( $seconds >= 1.0 || abs( $denominator * $seconds - 1 ) > 0.001 ) {
+			/* translators: %s: exposure time in seconds. */
+			return sprintf( __( '%s s', 'lichtbild-gallery' ), rtrim( rtrim( number_format( $seconds, 8, '.', '' ), '0' ), '.' ) );
+		}
 
 		return '1/' . $denominator . ' s';
 	}
