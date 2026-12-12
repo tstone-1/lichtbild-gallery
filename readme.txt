@@ -4,7 +4,7 @@ Tags: gallery, photo gallery, image gallery, lightbox, photography
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 26.11.1
+Stable tag: 26.12.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -136,6 +136,13 @@ than only in one gallery.
 
 == Changelog ==
 
+= 26.12.0 =
+* Album saves keep separate covers and captions for repeated galleries, and removed images no longer appear as album covers.
+* A failed gallery, album or tag save is reported, and shared tags stay unchanged when a gallery could not be saved.
+* Several galleries on one page share one lightbox, and titles and alt text match when a photograph opens.
+* Numeric shortcode slugs resolve by name, and block conversion leaves shortcodes with a slug or page selection intact.
+* Fractional exposure times keep their value, and the share menu offers manual copying if the clipboard fails.
+
 = 26.11.1 =
 * Migration and rollback keep classic menu links to galleries, albums and image tags working.
 * An interrupted first migration is reported as unfinished and can be rolled back.
@@ -240,6 +247,9 @@ than only in one gallery.
 * Galleries and albums are centred in the content column again.
 
 == Upgrade Notice ==
+
+= 26.12.0 =
+Fixes album covers and captions for repeated galleries, reports failed gallery, album and tag saves, and lets several galleries on one page share one lightbox.
 
 = 26.11.1 =
 Fixes classic menu links to galleries disappearing after a migration, keeps album members on multi-author sites, and is tested up to WordPress 7.2.

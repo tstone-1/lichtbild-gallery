@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Lichtbild Gallery 26.11.1\n"
+"Project-Id-Version: Lichtbild Gallery 26.12.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/lichtbild-gallery\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-27T12:09:41+00:00\n"
+"POT-Creation-Date: 2026-12-12T18:59:35+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: lichtbild-gallery\n"
@@ -35,14 +35,14 @@ msgstr ""
 msgid "tstone-1"
 msgstr ""
 
-#: includes/class-lichtbild-ajax.php:224
-#: includes/class-lichtbild-ajax.php:232
-#: includes/class-lichtbild-album-editor.php:688
+#: includes/class-lichtbild-ajax.php:225
+#: includes/class-lichtbild-ajax.php:233
+#: includes/class-lichtbild-album-editor.php:695
 msgid "Gallery not found."
 msgstr ""
 
 #: includes/class-lichtbild-album-editor.php:93
-#: includes/class-lichtbild-album-editor.php:751
+#: includes/class-lichtbild-album-editor.php:758
 #: includes/class-lichtbild-post-types.php:208
 msgid "Galleries"
 msgstr ""
@@ -52,9 +52,9 @@ msgid "Album Settings"
 msgstr ""
 
 #: includes/class-lichtbild-album-editor.php:111
-#: includes/class-lichtbild-album-editor.php:752
+#: includes/class-lichtbild-album-editor.php:759
 #: includes/class-lichtbild-editor.php:144
-#: includes/class-lichtbild-editor.php:993
+#: includes/class-lichtbild-editor.php:996
 msgid "Shortcode"
 msgstr ""
 
@@ -102,112 +102,116 @@ msgstr ""
 msgid "Gallery %d is missing and will be removed when you save."
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:312
-#: includes/class-lichtbild-album-editor.php:421
+#: includes/class-lichtbild-album-editor.php:313
+#: includes/class-lichtbild-album-editor.php:423
 msgid "Cover"
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:317
-#: includes/class-lichtbild-album-editor.php:425
+#: includes/class-lichtbild-album-editor.php:318
+#: includes/class-lichtbild-album-editor.php:427
 #: includes/class-lichtbild-editor.php:303
 #: includes/class-lichtbild-editor.php:365
 msgid "Caption"
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:324
-#: includes/class-lichtbild-album-editor.php:429
+#: includes/class-lichtbild-album-editor.php:326
+#: includes/class-lichtbild-album-editor.php:431
 #: includes/class-lichtbild-editor.php:336
 #: includes/class-lichtbild-editor.php:373
 msgid "Remove"
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:342
-#: includes/class-lichtbild-album-editor.php:423
-#: includes/class-lichtbild-album-editor.php:734
+#: includes/class-lichtbild-album-editor.php:344
+#: includes/class-lichtbild-album-editor.php:425
+#: includes/class-lichtbild-album-editor.php:741
 msgid "First image in the gallery"
 msgstr ""
 
 #. translators: %d: attachment ID.
-#: includes/class-lichtbild-album-editor.php:377
+#: includes/class-lichtbild-album-editor.php:379
 #, php-format
 msgid "Image %d"
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:457
+#: includes/class-lichtbild-album-editor.php:459
 #: includes/class-lichtbild-editor.php:439
 msgid "Columns"
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:462
+#: includes/class-lichtbild-album-editor.php:464
 msgid "How many covers sit side by side."
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:465
+#: includes/class-lichtbild-album-editor.php:467
 msgid "Under each cover"
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:468
+#: includes/class-lichtbild-album-editor.php:470
 msgid "Show the gallery title"
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:471
+#: includes/class-lichtbild-album-editor.php:473
 msgid "Show how many images it holds"
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:488
+#: includes/class-lichtbild-album-editor.php:490
 #: includes/class-lichtbild-editor.php:731
 msgid "Paste this into a post or page:"
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:492
+#: includes/class-lichtbild-album-editor.php:494
 msgid "The album also has its own page, which needs no shortcode at all."
 msgstr ""
 
-#: includes/class-lichtbild-album-editor.php:680
+#: includes/class-lichtbild-album-editor.php:542
+msgid "The album could not be saved. Please try again."
+msgstr ""
+
+#: includes/class-lichtbild-album-editor.php:687
 msgid "Not allowed."
 msgstr ""
 
-#: includes/class-lichtbild-assets.php:97
+#: includes/class-lichtbild-assets.php:96
 msgid "Close"
 msgstr ""
 
-#: includes/class-lichtbild-assets.php:98
-#: includes/class-lichtbild-renderer.php:363
+#: includes/class-lichtbild-assets.php:97
+#: includes/class-lichtbild-renderer.php:365
 msgid "Next"
 msgstr ""
 
-#: includes/class-lichtbild-assets.php:99
-#: includes/class-lichtbild-renderer.php:342
+#: includes/class-lichtbild-assets.php:98
+#: includes/class-lichtbild-renderer.php:344
 msgid "Previous"
 msgstr ""
 
-#: includes/class-lichtbild-assets.php:100
+#: includes/class-lichtbild-assets.php:99
 msgid "Zoom"
 msgstr ""
 
-#: includes/class-lichtbild-assets.php:101
+#: includes/class-lichtbild-assets.php:100
 msgid "Download"
 msgstr ""
 
-#: includes/class-lichtbild-assets.php:102
+#: includes/class-lichtbild-assets.php:101
 msgid "Share"
 msgstr ""
 
 #. translators: %s: name of a social network, e.g. Facebook.
-#: includes/class-lichtbild-assets.php:104
+#: includes/class-lichtbild-assets.php:103
 #, php-format
 msgid "Share on %s"
 msgstr ""
 
-#: includes/class-lichtbild-assets.php:105
+#: includes/class-lichtbild-assets.php:104
 msgid "Copy link"
 msgstr ""
 
-#: includes/class-lichtbild-assets.php:106
+#: includes/class-lichtbild-assets.php:105
 msgid "Link copied"
 msgstr ""
 
-#: includes/class-lichtbild-assets.php:107
+#: includes/class-lichtbild-assets.php:106
 msgid "This page could not be loaded."
 msgstr ""
 
@@ -222,6 +226,7 @@ msgstr ""
 
 #: includes/class-lichtbild-block.php:275
 #: includes/class-lichtbild-block.php:306
+#: includes/class-lichtbild-editor.php:792
 msgid "The gallery could not be saved. Please try again."
 msgstr ""
 
@@ -312,7 +317,7 @@ msgid "Choose images for this gallery"
 msgstr ""
 
 #: includes/class-lichtbild-block.php:551
-#: includes/class-lichtbild-editor.php:975
+#: includes/class-lichtbild-editor.php:978
 msgid "Add to gallery"
 msgstr ""
 
@@ -337,7 +342,7 @@ msgid "Edit this gallery"
 msgstr ""
 
 #: includes/class-lichtbild-editor.php:126
-#: includes/class-lichtbild-editor.php:992
+#: includes/class-lichtbild-editor.php:995
 msgid "Images"
 msgstr ""
 
@@ -632,7 +637,13 @@ msgstr ""
 msgid "The same image has conflicting tags. Reload the gallery and give each occurrence the same tags. Your images and settings were kept."
 msgstr ""
 
-#: includes/class-lichtbild-editor.php:974
+#. translators: %d: Attachment ID.
+#: includes/class-lichtbild-editor.php:939
+#, php-format
+msgid "The gallery was saved, but tags could not be saved for image %d. Check the image tags and try again."
+msgstr ""
+
+#: includes/class-lichtbild-editor.php:977
 msgid "Add images to this gallery"
 msgstr ""
 
@@ -651,7 +662,7 @@ msgid "Taken"
 msgstr ""
 
 #. translators: %s: exposure time in seconds.
-#: includes/class-lichtbild-exif.php:157
+#: includes/class-lichtbild-exif.php:160
 #, php-format
 msgid "%s s"
 msgstr ""
@@ -664,7 +675,7 @@ msgstr ""
 msgid "The gallery or album data was not saved because the server received an incomplete form. Your images and settings were kept. Ask your host to increase PHP max_input_vars, then try again."
 msgstr ""
 
-#: includes/class-lichtbild-metabox-editor.php:219
+#: includes/class-lichtbild-metabox-editor.php:217
 msgid "Go to Settings > Lichtbild"
 msgstr ""
 
@@ -805,67 +816,71 @@ msgstr ""
 msgid "Envira's original records were left in place, so rolling back restores exactly what was there rather than reconstructing it. Changes made in Lichtbild since the migration are not shown while rolled back, and come back when you migrate again."
 msgstr ""
 
-#: includes/class-lichtbild-migration.php:471
+#: includes/class-lichtbild-migration.php:128
+msgid "The list of galleries or albums could not be read. Nothing was renamed."
+msgstr ""
+
+#: includes/class-lichtbild-migration.php:477
 msgid "The galleries have already been migrated."
 msgstr ""
 
-#: includes/class-lichtbild-migration.php:480
+#: includes/class-lichtbild-migration.php:486
 msgid "Deactivate Envira Gallery before migrating."
 msgstr ""
 
 #. translators: %d: gallery post ID.
-#: includes/class-lichtbild-migration.php:493
+#: includes/class-lichtbild-migration.php:499
 #, php-format
 msgid "Gallery %d could not be converted, so the migration was stopped before anything was renamed."
 msgstr ""
 
 #. translators: %d: album post ID.
-#: includes/class-lichtbild-migration.php:515
+#: includes/class-lichtbild-migration.php:521
 #, php-format
 msgid "Album %d could not be converted, so the migration was stopped before anything was renamed."
 msgstr ""
 
 #. translators: %d: number of galleries and albums.
-#: includes/class-lichtbild-migration.php:531
+#: includes/class-lichtbild-migration.php:537
 #, php-format
 msgid "%d gallery or album was edited in Lichtbild since an earlier migration, so its Lichtbild version was kept rather than converted again from Envira's record."
 msgid_plural "%d galleries and albums were edited in Lichtbild since an earlier migration, so their Lichtbild versions were kept rather than converted again from Envira's records."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-lichtbild-migration.php:598
+#: includes/class-lichtbild-migration.php:604
 msgid "The setting that decides whether a gallery renders on its own permalink could not be copied across. Check Settings before uninstalling Envira Gallery, or those pages may come out blank."
 msgstr ""
 
-#: includes/class-lichtbild-migration.php:717
+#: includes/class-lichtbild-migration.php:723
 msgid "The Yoast SEO titles and canonical settings for the old post types could not be carried onto the new ones. Check Yoast's Content Types settings; until then those pages fall back to Yoast's defaults."
 msgstr ""
 
 #. translators: %d: schema version that could not be stored.
-#: includes/class-lichtbild-migration.php:756
+#: includes/class-lichtbild-migration.php:762
 #, php-format
 msgid "The rows were renamed but the schema version could not be set to %d. The site is still reading the old post types; do not deactivate anything until this is resolved."
 msgstr ""
 
-#: includes/class-lichtbild-migration.php:788
+#: includes/class-lichtbild-migration.php:794
 msgid "The migration could not record that it had started, so it was stopped before anything was renamed."
 msgstr ""
 
-#: includes/class-lichtbild-migration.php:894
+#: includes/class-lichtbild-migration.php:901
 msgid "Some menu links to galleries, albums or image tags could not be moved onto the new names, so navigation menus may be missing them. Check Appearance > Menus."
 msgstr ""
 
 #. translators: 1: value being renamed, 2: table name.
-#: includes/class-lichtbild-migration.php:953
+#: includes/class-lichtbild-migration.php:960
 #, php-format
 msgid "Renaming %1$s in %2$s failed. Roll back from this screen and try again."
 msgstr ""
 
-#: includes/class-lichtbild-migration.php:997
+#: includes/class-lichtbild-migration.php:1004
 msgid "This site has no Envira records, so there is nothing to roll back to."
 msgstr ""
 
-#: includes/class-lichtbild-migration.php:1006
+#: includes/class-lichtbild-migration.php:1013
 msgid "The galleries are not migrated, so there is nothing to roll back."
 msgstr ""
 
@@ -902,9 +917,9 @@ msgid "No galleries found."
 msgstr ""
 
 #: includes/class-lichtbild-post-types.php:216
-#: includes/class-lichtbild-settings.php:447
-#: includes/class-lichtbild-settings.php:448
-#: includes/class-lichtbild-settings.php:501
+#: includes/class-lichtbild-settings.php:470
+#: includes/class-lichtbild-settings.php:471
+#: includes/class-lichtbild-settings.php:524
 msgid "Lichtbild"
 msgstr ""
 
@@ -942,11 +957,11 @@ msgstr ""
 msgid "Edit Image Tag"
 msgstr ""
 
-#: includes/class-lichtbild-renderer.php:336
+#: includes/class-lichtbild-renderer.php:338
 msgid "Gallery pages"
 msgstr ""
 
-#: includes/class-lichtbild-renderer.php:391
+#: includes/class-lichtbild-renderer.php:393
 msgid "Filter by tag"
 msgstr ""
 
@@ -959,74 +974,74 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: gallery post ID.
-#: includes/class-lichtbild-repository.php:259
+#: includes/class-lichtbild-repository.php:261
 #, php-format
 msgid "Gallery %d"
 msgstr ""
 
 #. translators: %d: album post ID.
-#: includes/class-lichtbild-repository.php:290
+#: includes/class-lichtbild-repository.php:292
 #, php-format
 msgid "Album %d"
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:467
+#: includes/class-lichtbild-settings.php:490
 msgid "Settings"
 msgstr ""
 
 #. translators: %d: number of galleries found.
-#: includes/class-lichtbild-settings.php:507
+#: includes/class-lichtbild-settings.php:530
 #, php-format
 msgid "Reading %d gallery."
 msgid_plural "Reading %d galleries."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-lichtbild-settings.php:512
+#: includes/class-lichtbild-settings.php:535
 msgid "Envira Gallery is currently active."
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:514
+#: includes/class-lichtbild-settings.php:537
 msgid "Envira Gallery is not active."
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:524
+#: includes/class-lichtbild-settings.php:547
 msgid "Handle Envira shortcodes"
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:530
+#: includes/class-lichtbild-settings.php:553
 msgid "Automatically — only when Envira Gallery is deactivated"
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:535
+#: includes/class-lichtbild-settings.php:558
 msgid "Always — render every gallery with Lichtbild, even if Envira is active"
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:540
+#: includes/class-lichtbild-settings.php:563
 msgid "Never — only the [lichtbild-gallery] shortcode uses Lichtbild"
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:545
+#: includes/class-lichtbild-settings.php:568
 msgid "This setting no longer applies. The galleries have been migrated to Lichtbild's own storage, so Envira cannot read them whatever it is set to, and Lichtbild handles both shortcodes."
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:547
+#: includes/class-lichtbild-settings.php:570
 msgid "Lichtbild reads the same gallery records Envira wrote and never modifies them, so switching between the two is lossless in both directions."
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:564
+#: includes/class-lichtbild-settings.php:587
 msgid "Shortcodes"
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:568
+#: includes/class-lichtbild-settings.php:591
 msgid "renders a gallery, and always uses Lichtbild regardless of the setting above."
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:570
+#: includes/class-lichtbild-settings.php:593
 msgid "renders a gallery."
 msgstr ""
 
-#: includes/class-lichtbild-settings.php:575
+#: includes/class-lichtbild-settings.php:598
 msgid "renders an album as a grid of gallery covers."
 msgstr ""
 
@@ -1079,18 +1094,4 @@ msgstr ""
 #: blocks/gallery/block.json
 msgctxt "block keyword"
 msgid "photos"
-msgstr ""
-
-#: includes/class-lichtbild-album-editor.php
-msgid "The album could not be saved. Please try again."
-msgstr ""
-
-#: includes/class-lichtbild-migration.php
-msgid "The list of galleries or albums could not be read. Nothing was renamed."
-msgstr ""
-
-#. translators: %d: Attachment ID.
-#: includes/class-lichtbild-editor.php
-#, php-format
-msgid "The gallery was saved, but tags could not be saved for image %d. Check the image tags and try again."
 msgstr ""

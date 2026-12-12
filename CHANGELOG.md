@@ -18,7 +18,7 @@ landed before anything was deployed, so the two shipped together as 26.8.4.
 > at the time. Nothing else about those entries was altered: the dates, the counts, the measured
 > numbers and the reasoning are as they were written.
 
-## [Unreleased]
+## [26.12.0] - 2026-12-12
 
 ### Fixed
 - Album saves keep separate covers and captions for repeated galleries when the editor

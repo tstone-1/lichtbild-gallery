@@ -936,7 +936,7 @@ class Lichtbild_Editor extends Lichtbild_Metabox_Editor {
 
 		if ( is_wp_error( $result ) ) {
 			/* translators: %d: Attachment ID. */
-			wp_die( sprintf( esc_html__( 'The gallery was saved, but tags could not be saved for image %d. Check the image tags and try again.', 'lichtbild-gallery' ), $attachment_id ) );
+			wp_die( sprintf( esc_html__( 'The gallery was saved, but tags could not be saved for image %d. Check the image tags and try again.', 'lichtbild-gallery' ), (int) $attachment_id ) );
 		}
 	}
 
