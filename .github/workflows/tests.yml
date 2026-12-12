@@ -40,7 +40,8 @@ jobs:
           coverage: none
           # The suite is plain PHP with no WordPress and no database. `dom` is the one thing
           # it genuinely needs: every markup assertion goes through DOMDocument.
-          extensions: dom, json, mbstring
+          extensions: dom, json, mbstring, mysqli
+          tools: wp-cli
 
       - name: Build the synthetic fixture
         run: php tests/make-fixture.php
@@ -125,6 +126,13 @@ jobs:
           uv run python tests/export-custom-css-test.py
           uv run python tests/offline-tools-test.py
           bash tests/devenv-test.sh
+
+      - name: Exercise recovery across real WordPress requests
+        if: matrix.php == '8.2'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-server mariadb-client
+          uv run python tests/wordpress-test.py
 
       - name: Check the responsive gallery in a browser
         if: matrix.php == '8.2'

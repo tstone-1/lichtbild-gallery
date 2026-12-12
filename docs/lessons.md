@@ -2773,3 +2773,10 @@ allowlist. Check dump status separately from its completion marker. The listing 
 passed the PNG size check with a cropped grid. Sample tile centres in the rendered image,
 since the outer dimensions stay correct even for a blank image. Export the layout test
 markup before replacing the stub site, while attachment metadata is still available.
+
+Run `uv run python tests/wordpress-test.py` with WP-CLI, PHP with mysqli and MariaDB.
+It creates a temporary database on a private socket. Each phase boots WordPress again
+and must acknowledge completion, since an early exit can return success. Reject the
+last schema write after renaming, then check the next request still sees schema 1 and
+can roll back. Test the metadata and term failures separately through the save hook.
+The generated legacy rows exercise migration without requiring a licensed plugin.
