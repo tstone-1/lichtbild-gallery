@@ -539,55 +539,11 @@ SERVER_EXTRA=(
 	"languages/lichtbild-gallery-de_DE.mo"
 )
 
-# The distributed file set, derived the way tools/build-zip.sh derives it: the TRACKED tree minus
-# .distignore, root-anchored exactly as that script's `rm -rf $pat` is. Sharing the derivation is
-# the point -- an audit with its own hand-written list of shipped files would drift from the thing
-# it audits, which is the defect this whole subcommand exists to end.
-#
-# It FAILS CLOSED when `git ls-files` answers nothing. An empty list and a healthy tree with
-# nothing shippable produce the same silence, and a deploy tool that reports "0 differences" over
-# an empty universe is the exact shape of the bug that once reported 40 differing files and 201
-# phantom leftovers on a healthy site.
+# Only the deployment-specific exceptions belong here. The archive and both audit
+# commands must agree on every other file.
 shipped_files() {
-	local tracked path pat drop patterns=()
-
-	tracked="$(cd "$ROOT" && git ls-files 2>/dev/null)"
-
-	if [ -z "$tracked" ]; then
-		echo "[ERROR] git ls-files returned nothing, so the shipped set is unknown; refusing" >&2
-		echo "        rather than auditing an empty universe and calling it clean" >&2
-
-		return 1
-	fi
-
-	while IFS= read -r pat; do
-		case "$pat" in ''|'#'*) continue ;; esac
-		patterns+=( "$pat" )
-	done < "$ROOT/.distignore"
-
-	# Same reasoning one level down: no patterns means every development file is "shipped", and
-	# an audit that reports the test suite as missing from the server is worse than none.
-	if [ "${#patterns[@]}" -eq 0 ]; then
-		echo "[ERROR] .distignore is missing or empty, so the shipped set cannot be derived" >&2
-
-		return 1
-	fi
-
-	while IFS= read -r path; do
-		[ -z "$path" ] && continue
-		drop=0
-
-		for pat in "${patterns[@]}"; do
-			# Unquoted on purpose: these are globs, and `docs` must match `docs/lessons.md`
-			# the same way `rm -rf docs` does.
-			# shellcheck disable=SC2254
-			case "$path" in
-				$pat|$pat/*) drop=1; break ;;
-			esac
-		done
-
-		[ "$drop" -eq 0 ] && printf '%s\n' "$path"
-	done <<< "$tracked"
+	local path
+	( cd "$ROOT" && bash tools/package-files.sh worktree ) || return 1
 
 	# Re-added after the exclusions, and only if the file is really in the tree: a name in
 	# SERVER_EXTRA that no longer exists would otherwise be audited forever as ABSENT, which is a
@@ -1105,10 +1061,6 @@ cmd_channels() {
 	}
 
 	for rel in "${shipped[@]}"; do
-		if expected_absent "$rel"; then
-			continue
-		fi
-
 		if [ ! -f "$published/$SLUG/$rel" ]; then
 			# A SERVER_EXTRA file is deployed on purpose and excluded from the directory
 			# build on purpose -- the German catalogue, because a hosted plugin gets its

@@ -41,22 +41,18 @@ if [ -n "$(git status --porcelain)" ]; then
 	printf '  note: the working tree is dirty; this archive is built from HEAD, not from disk\n\n'
 fi
 
-git archive HEAD | tar -x -C "$STAGE"
+revision="$(git rev-parse HEAD)"
+manifest="$(bash tools/package-files.sh "$revision")"
+paths=()
+while IFS= read -r path; do
+	paths+=( "$path" )
+done <<< "$manifest"
+git --literal-pathspecs archive "$revision" -- "${paths[@]}" | tar -x -C "$STAGE"
 
 version="$(sed -n "s/.*define( 'LICHTBILD_VERSION', '\([^']*\)' ).*/\1/p" "$STAGE/lichtbild-gallery.php" | head -1)"
 [ -n "$version" ] || { echo "could not read staged LICHTBILD_VERSION" >&2; exit 1; }
 echo "building ${SLUG} ${version}"
 echo
-
-# Now remove what .distignore names. This is deliberately NOT `rsync --exclude-from` combined
-# with `--files-from`: rsync ignores the exclusions entirely when an explicit file list is given,
-# so the first version of this script produced an archive containing the whole test suite while
-# reporting nothing wrong. The assertions below are what caught it.
-while IFS= read -r pat; do
-	case "$pat" in ''|'#'*) continue ;; esac
-	# shellcheck disable=SC2086
-	( cd "$STAGE" && rm -rf $pat )
-done < "$STAGE/.distignore"
 
 echo "verifying what was produced, rather than trusting what was excluded:"
 
@@ -116,14 +112,18 @@ fi
 
 zipfile="$OUT/${SLUG}-${version}.zip"
 rm -f "$zipfile"
-( cd "$OUT" && zip -qr "$(basename "$zipfile")" "$SLUG" -x '*.DS_Store' )
+( cd "$OUT" && zip -qr "$(basename "$zipfile")" "$SLUG" )
 
 # The archive must unpack to a single directory named for the slug -- wordpress.org installs it
 # under that name, so a differently-named root would install to the wrong plugin directory.
 roots="$(unzip -Z1 "$zipfile" | cut -d/ -f1 | sort -u)"
 [ "$roots" = "$SLUG" ] && ok "archive root is a single directory: $SLUG/" || bad "archive roots: $roots"
 
-files="$(unzip -Z1 "$zipfile" | grep -vc '/$' || true)"
+# Reading the finished ZIP also catches a skipped file or an unexpected extra.
+actual="$(unzip -Z1 "$zipfile" | sed -e '/\/$/d' -e "s|^$SLUG/||" | LC_ALL=C sort)"
+expected="$(LC_ALL=C sort <<< "$manifest")"
+[ "$actual" = "$expected" ] || bad "archive differs from the package manifest"
+files="$(wc -l <<< "$actual" | tr -d ' ')"
 size="$(du -h "$zipfile" | cut -f1)"
 
 [ "$KEEP" -eq 1 ] || rm -rf "$STAGE"

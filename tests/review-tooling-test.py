@@ -184,6 +184,22 @@ with tempfile.TemporaryDirectory(prefix="lichtbild-tooling-") as scratch:
         assert not any("/.githooks/" in name for name in names), names
         packaged = bundle.read("lichtbild-gallery/lichtbild-gallery.php")
     print("[OK] archive excludes development hooks", flush=True)
+    # A fresh tracked asset must ship automatically, even with spaces. A matching
+    # development file must stay out. Compare the entire ZIP to the independent rule.
+    (package / "assets/new tile.css").write_text("/* fixture */")
+    (package / "assets/omit.tsv").write_text("excluded")
+    commit(package)
+    build(True, "new assets and wildcard exclusions")
+    paths = git(package, "ls-files", "-z").split("\0")
+    expected = {"lichtbild-gallery/" + p for p in paths if (
+        p in {"LICENSE", "readme.txt", "lichtbild-gallery.php", "uninstall.php", "languages/lichtbild-gallery.pot"}
+        or p.startswith(("assets/", "includes/", "blocks/")) and not p.endswith(".tsv")
+    )}
+    with zipfile.ZipFile(archive) as bundle:
+        assert sorted(n for n in bundle.namelist() if not n.endswith("/")) == sorted(expected)
+    manifest = run([BASH, "tools/package-files.sh", "worktree"], package)
+    assert sorted("lichtbild-gallery/" + p for p in manifest.stdout.splitlines()) == sorted(expected)
+    print("[OK] worktree and ZIP match the independent expected set")
     bootstrap = package / "lichtbild-gallery.php"
     original = bootstrap.read_bytes()
     bootstrap.write_bytes(original + b"\n// assets/js/missing-worktree.js\n")

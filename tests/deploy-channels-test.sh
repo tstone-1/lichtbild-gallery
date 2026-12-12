@@ -91,6 +91,13 @@ work="$TMP/gone"; mkdir -p "$work"
   && zip -qr "$TMP/gone.zip" lichtbild-gallery )
 expect "a missing shipped file is a difference" 1 "[ONLY HERE]  includes/class-lichtbild-item.php" "$TMP/gone.zip"
 
+# The server omits these files. The directory package must still contain both.
+for file in LICENSE languages/lichtbild-gallery.pot; do
+	cp "$base" "$TMP/absent.zip"
+	zip -qd "$TMP/absent.zip" "lichtbild-gallery/$file" || exit 1
+	expect "directory requires $file" 1 "[ONLY HERE]  $file" "$TMP/absent.zip"
+done
+
 # 4. the by-design absence stays by design, and does not become a difference.
 #    Its own control: the run above proves an ordinary missing file DOES fail, so this passing
 #    is the exemption working rather than the check being blind to absences.

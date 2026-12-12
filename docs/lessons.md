@@ -2787,3 +2787,9 @@ boundaries on both sides of a shortcode in rawHandler. A bare string produces a 
 even when isMatch returns true. A single paginated page lets clicks use the DOM while a
 reload uses AJAX. Without pagination both paths use the DOM, so require a successful
 item response as well as a visible viewer.
+
+The release builder passes a pinned commit to tools/package-files.sh. Audit and channel
+comparison use its worktree mode so they see tracked edits. Keep the two site-only
+exceptions separate from package membership. LICENSE and the translation template are
+absent on the site but required in the ZIP. Check the finished archive against the
+manifest and keep an independent fixture that includes a new asset and excluded files.
