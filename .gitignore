@@ -31,7 +31,7 @@ tools/deploy.env*
 
 # Machine-local notes about the deployment target -- the hosting shape, the stack versions, and
 # the inventory of Envira leftovers on the live site. Same reasoning as the line above: no single
-# fact is a credential, and together they describe one named site's hosting. AGENTS.md and TODO.md
+# fact is a credential, and together they describe one named site's hosting. AGENTS.md and BACKLOG.md
 # point at this file; nothing breaks in a clone that does not have it.
 AGENTS.local.md
 

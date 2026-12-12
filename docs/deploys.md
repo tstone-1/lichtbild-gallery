@@ -1169,7 +1169,7 @@ actually running in production. 52/2/58 moved, 111 of 111 URLs identical.
 #### The setting that does not travel with a rename
 
 `lichtbild_standalone` is unset the moment the name changes, and `standalone()` then falls back to
-`envira_gallery_standalone_enabled` — an Envira leftover that `TODO.md` already lists for
+`envira_gallery_standalone_enabled` — an Envira leftover that `BACKLOG.md` already lists for
 deletion. So gallery permalinks were one unrelated tidy-up away from rendering nothing, with no
 error anywhere. Found by reading the fallback rather than by any check, and the general form is
 worth keeping: **a rename orphans every option keyed on the old name, and a fallback chain hides

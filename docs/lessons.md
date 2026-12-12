@@ -744,7 +744,7 @@ red, against a corpus that looked complete:
   Three things generalise, and the middle one is why it survived so long:
 
   - **The mechanism was not what the symptom suggested.** The obvious reading — and the one
-    written into `TODO.md` first — is that the suite prints verdicts as it goes, so a `[FAIL]`
+    written into `BACKLOG.md` first — is that the suite prints verdicts as it goes, so a `[FAIL]`
     emits output. It does not; the report is printed once at the end. The output came from an
     `assert()` whose **own expression** indexed an array key the mutation had removed, and a
     warning from an argument is invisible in a line that reads like a pure assertion.
@@ -752,7 +752,7 @@ red, against a corpus that looked complete:
     instinct treats extra reds as extra coverage. Nothing anywhere asks whether a mutation
     killed too much, which is exactly why an artifact can sit inside the instrument the
     coverage inventory is built from.
-  - **And it explained none of the difference between the two corpora, though `TODO.md` claimed
+  - **And it explained none of the difference between the two corpora, though `BACKLOG.md` claimed
     it explained three reds of it.** The artifact hit both corpora identically, so it cancelled
     out of every comparison: the only-real / only-synthetic split is 3 / 18 before the fix and
     3 / 18 after. **An artifact common to both sides of a difference cannot be the cause of that
@@ -799,7 +799,7 @@ red, against a corpus that looked complete:
   also what its helper returns on failure. `0` for a missing cover, `''` for a missing render.
   Each was invisible in a green run, each needed a mutation to find, and each was fixed by making
   "nothing was found" a *distinguishable* answer rather than a plausible one. The general audit —
-  reading every check against what its helper answers when it finds nothing — is in `TODO.md`.
+  reading every check against what its helper answers when it finds nothing — is in `BACKLOG.md`.
 
 #### CI, which is the whole point
 

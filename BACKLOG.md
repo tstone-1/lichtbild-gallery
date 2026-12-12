@@ -1,4 +1,4 @@
-# TODO
+# Backlog
 
 What is open, and why it is worth doing. `CHANGELOG.md` says what shipped, `AGENTS.md` says why
 the code is the way it is; this file is the third question — what is known to be missing.

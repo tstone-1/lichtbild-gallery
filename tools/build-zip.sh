@@ -87,7 +87,7 @@ for f in blocks/gallery/block.json blocks/album/block.json assets/js/blocks.js; 
 done
 
 # 4. Development apparatus must NOT be there.
-for d in tests tools docs .github .githooks .git .wordpress-org AGENTS.md CHANGELOG.md TODO.md; do
+for d in tests tools docs .github .githooks .git .wordpress-org AGENTS.md CHANGELOG.md BACKLOG.md; do
 	[ -e "$STAGE/$d" ] && bad "development apparatus shipped: $d" || ok "excluded: $d"
 done
 
