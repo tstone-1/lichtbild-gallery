@@ -86,11 +86,6 @@ the diagnostic cascade that inflated a dozen red sets.
 
 ## Code
 
-- **`Lichtbild_Config::from_envira()`'s `$id` now exists solely to be passed to the
-  `lichtbild_config_from_envira` filter.** That is a legitimate seam, but it is a thinner
-  justification than the parameter's presence suggests, and the docblock that claimed it was used
-  for the CSS rewrite was wrong for months. Worth a look the next time that function is opened.
-
 - **`Lichtbild_Settings::render_page()` calls into `Lichtbild_Post_Types` while `Lichtbild_Post_Types`
   holds a `Lichtbild_Settings`.** A static-level cycle, harmless today, and worth not deepening: it
   means the options store renders UI that knows about the type registrar.
