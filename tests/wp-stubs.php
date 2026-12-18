@@ -129,6 +129,9 @@ class Lichtbild_Test_Site {
 	/** @var string Most recent refusal shown to the editor. */
 	public $die_message = '';
 
+	/** @var string Where the most recent `wp_safe_redirect()` was sent. */
+	public $redirect_location = '';
+
 	/**
 	 * Metaboxes registered this run, keyed by box ID.
 	 *
@@ -302,6 +305,13 @@ class Lichtbild_Test_Site {
 	 * @var array<string,string>
 	 */
 	public $rewrite_slugs = array();
+
+	/**
+	 * Object types each taxonomy registration attached it to, keyed by taxonomy name.
+	 *
+	 * @var array<string,array>
+	 */
+	public $taxonomy_objects = array();
 
 	/**
 	 * Returns the uploads base URL.
@@ -726,11 +736,17 @@ function get_posts( $args = array() ) {
  * Empty for an ID that is not a post here, because the editor uses the falsiness of the real
  * function's return to decide whether to link a member row at all.
  *
- * @param int $post_id Post ID.
+ * The context is modelled since 2026-12-18, as core does it: `display`, the default, encodes the
+ * ampersand for HTML, and `raw` does not. A URL handed to JavaScript has to be `raw`, or the
+ * browser navigates to `&amp;action=edit`, and a stub that answered `raw` for both could not see
+ * the difference.
+ *
+ * @param int    $post_id Post ID.
+ * @param string $context `display` for HTML, `raw` for anything else.
  *
  * @return string Edit URL, or an empty string.
  */
-function get_edit_post_link( $post_id = 0 ) {
+function get_edit_post_link( $post_id = 0, $context = 'display' ) {
 	$site    = Lichtbild_Test_Site::$instance;
 	$post_id = (int) $post_id;
 
@@ -738,7 +754,7 @@ function get_edit_post_link( $post_id = 0 ) {
 		return '';
 	}
 
-	return 'https://example.test/wp-admin/post.php?post=' . $post_id . '&action=edit';
+	return 'https://example.test/wp-admin/post.php?post=' . $post_id . ( 'display' === $context ? '&amp;' : '&' ) . 'action=edit';
 }
 
 /**
@@ -1366,25 +1382,45 @@ function apply_filters( $hook, $value ) {
  * this suite at all. Recording makes `boot()` checkable, which is worth having: the container is
  * where a constructor signature change lands, and nothing else would notice one.
  *
- * @param string $hook     Hook name.
- * @param mixed  $callback Callback.
+ * The priority and the argument count are recorded as well, since 2026-12-18. WordPress hands a
+ * callback only `$accepted_args` arguments, so a registration that leaves the count at its
+ * default while the callback needs two is a fatal on the real site and was invisible here.
+ *
+ * @param string $hook          Hook name.
+ * @param mixed  $callback      Callback.
+ * @param int    $priority      Priority.
+ * @param int    $accepted_args How many arguments the callback is handed.
  *
  * @return void
  */
-function add_action( $hook = '', $callback = null ) {
-	$GLOBALS['lichtbild_test_hooks'][] = array( 'kind' => 'action', 'hook' => (string) $hook, 'callback' => $callback );
+function add_action( $hook = '', $callback = null, $priority = 10, $accepted_args = 1 ) {
+	$GLOBALS['lichtbild_test_hooks'][] = array(
+		'kind'          => 'action',
+		'hook'          => (string) $hook,
+		'callback'      => $callback,
+		'priority'      => (int) $priority,
+		'accepted_args' => (int) $accepted_args,
+	);
 }
 
 /**
  * Records a filter registration.
  *
- * @param string $hook     Hook name.
- * @param mixed  $callback Callback.
+ * @param string $hook          Hook name.
+ * @param mixed  $callback      Callback.
+ * @param int    $priority      Priority.
+ * @param int    $accepted_args How many arguments the callback is handed.
  *
  * @return void
  */
-function add_filter( $hook = '', $callback = null ) {
-	$GLOBALS['lichtbild_test_hooks'][] = array( 'kind' => 'filter', 'hook' => (string) $hook, 'callback' => $callback );
+function add_filter( $hook = '', $callback = null, $priority = 10, $accepted_args = 1 ) {
+	$GLOBALS['lichtbild_test_hooks'][] = array(
+		'kind'          => 'filter',
+		'hook'          => (string) $hook,
+		'callback'      => $callback,
+		'priority'      => (int) $priority,
+		'accepted_args' => (int) $accepted_args,
+	);
 }
 
 /**
@@ -1475,7 +1511,9 @@ function esc_html( $text ) {
 function esc_url( $url ) {
 	$url = str_replace( array( ' ', '"', "'", '<', '>' ), array( '%20', '', '', '', '' ), (string) $url );
 
-	return htmlspecialchars( $url, ENT_QUOTES, 'UTF-8' );
+	// Not double-encoded: core normalises an entity already in the URL, such as the `&amp;` of a
+	// `display` edit link, rather than escaping its ampersand a second time.
+	return htmlspecialchars( $url, ENT_QUOTES, 'UTF-8', false );
 }
 
 /**
@@ -1616,41 +1654,68 @@ $GLOBALS['lichtbild_test_blocks'] = array();
 /**
  * Records a registered style.
  *
- * @param string $handle Style handle.
- * @param string $src    Source URL.
- * @param array  $deps   Handles this one depends on.
+ * @param string      $handle Style handle.
+ * @param string      $src    Source URL.
+ * @param array       $deps   Handles this one depends on.
+ * @param string|bool $ver    Version appended to the URL, which is what busts a browser cache.
  *
  * @return void
  */
-function wp_register_style( $handle = '', $src = '', $deps = array() ) {
+function wp_register_style( $handle = '', $src = '', $deps = array(), $ver = false ) {
 	$GLOBALS['lichtbild_test_registered']['style'][ (string) $handle ] = array(
 		'src'  => (string) $src,
 		'deps' => (array) $deps,
+		'ver'  => $ver,
 	);
 }
 
 /**
  * Records a registered script.
  *
- * @param string $handle Script handle.
- * @param string $src    Source URL.
- * @param array  $deps   Handles this one depends on.
+ * @param string      $handle Script handle.
+ * @param string      $src    Source URL.
+ * @param array       $deps   Handles this one depends on.
+ * @param string|bool $ver    Version appended to the URL, which is what busts a browser cache.
  *
  * @return void
  */
-function wp_register_script( $handle = '', $src = '', $deps = array() ) {
+function wp_register_script( $handle = '', $src = '', $deps = array(), $ver = false ) {
 	$GLOBALS['lichtbild_test_registered']['script'][ (string) $handle ] = array(
 		'src'  => (string) $src,
 		'deps' => (array) $deps,
+		'ver'  => $ver,
 	);
 }
 
 /**
+ * Localized script data, in the order it was attached.
+ *
+ * @var array<int,array{handle:string,name:string,data:mixed}>
+ */
+$GLOBALS['lichtbild_test_localized'] = array();
+
+/**
  * Records localized script data.
+ *
+ * A no-op taking no parameters until 2026-12-18, so all three of its arguments were properties of
+ * the production call that could not be got wrong: the handle it attaches to, the global the
+ * script reads, and the data itself. Each of the three is a silent failure on a real site --
+ * WordPress prints nothing for an unregistered handle, and a script reading a global under
+ * another name reads `undefined`.
+ *
+ * @param string $handle      Script handle.
+ * @param string $object_name Name of the JavaScript global.
+ * @param mixed  $l10n        Data the global holds.
  *
  * @return void
  */
-function wp_localize_script() {}
+function wp_localize_script( $handle, $object_name, $l10n ) {
+	$GLOBALS['lichtbild_test_localized'][] = array(
+		'handle' => (string) $handle,
+		'name'   => (string) $object_name,
+		'data'   => $l10n,
+	);
+}
 
 /**
  * Records an inline script attached to a handle.
@@ -1709,11 +1774,22 @@ function register_block_type( $name_or_path = '', $args = array() ) {
 /**
  * Records an enqueued style.
  *
- * @param string $handle Style handle.
+ * Given a source, WordPress registers the handle first, and so does this, since 2026-12-18: the
+ * editors enqueue their files directly, and with only the handle read, a wrong path or version
+ * there could not be got wrong.
+ *
+ * @param string      $handle Style handle.
+ * @param string      $src    Source URL, registering the handle when it is not yet known.
+ * @param array       $deps   Handles this one depends on.
+ * @param string|bool $ver    Version.
  *
  * @return void
  */
-function wp_enqueue_style( $handle ) {
+function wp_enqueue_style( $handle, $src = '', $deps = array(), $ver = false ) {
+	if ( '' !== (string) $src && ! isset( $GLOBALS['lichtbild_test_registered']['style'][ (string) $handle ] ) ) {
+		wp_register_style( $handle, $src, $deps, $ver );
+	}
+
 	$GLOBALS['lichtbild_test_enqueued'][ 'style:' . $handle ] =
 		isset( $GLOBALS['lichtbild_test_enqueued'][ 'style:' . $handle ] )
 			? $GLOBALS['lichtbild_test_enqueued'][ 'style:' . $handle ] + 1
@@ -1723,11 +1799,20 @@ function wp_enqueue_style( $handle ) {
 /**
  * Records an enqueued script.
  *
- * @param string $handle Script handle.
+ * Registers the handle first when given a source, as `wp_enqueue_style()` does.
+ *
+ * @param string      $handle Script handle.
+ * @param string      $src    Source URL, registering the handle when it is not yet known.
+ * @param array       $deps   Handles this one depends on.
+ * @param string|bool $ver    Version.
  *
  * @return void
  */
-function wp_enqueue_script( $handle ) {
+function wp_enqueue_script( $handle, $src = '', $deps = array(), $ver = false ) {
+	if ( '' !== (string) $src && ! isset( $GLOBALS['lichtbild_test_registered']['script'][ (string) $handle ] ) ) {
+		wp_register_script( $handle, $src, $deps, $ver );
+	}
+
 	$GLOBALS['lichtbild_test_enqueued'][ 'script:' . $handle ] =
 		isset( $GLOBALS['lichtbild_test_enqueued'][ 'script:' . $handle ] )
 			? $GLOBALS['lichtbild_test_enqueued'][ 'script:' . $handle ] + 1
@@ -1799,6 +1884,7 @@ function wp_nonce_field( $action = '', $name = '_wpnonce' ) {
 function add_meta_box( $id, $title, $callback, $screen = '', $context = 'advanced', $priority = 'default' ) {
 	Lichtbild_Test_Site::$instance->meta_boxes[ $id ] = array(
 		'title'    => $title,
+		'callback' => $callback,
 		'screen'   => $screen,
 		'context'  => $context,
 		'priority' => $priority,
@@ -2329,6 +2415,9 @@ function wp_die( $message = '', $title = '', $args = array() ) {
  * @return void
  */
 function wp_safe_redirect( $location ) {
+	// Recorded since 2026-12-18; until then a redirect to anywhere at all read as the same `redirect`.
+	Lichtbild_Test_Site::$instance->redirect_location = (string) $location;
+
 	throw new Lichtbild_Test_Halt( 'redirect' );
 }
 
@@ -2518,6 +2607,7 @@ function register_taxonomy( $name, $object_type = '', $args = array() ) {
 	$site                 = Lichtbild_Test_Site::$instance;
 	$site->registered[]   = $name;
 	$site->rewrite_slugs[ $name ] = isset( $args['rewrite']['slug'] ) ? $args['rewrite']['slug'] : '';
+	$site->taxonomy_objects[ $name ] = (array) $object_type;
 }
 
 /**

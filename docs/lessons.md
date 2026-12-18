@@ -799,7 +799,8 @@ red, against a corpus that looked complete:
   also what its helper returns on failure. `0` for a missing cover, `''` for a missing render.
   Each was invisible in a green run, each needed a mutation to find, and each was fixed by making
   "nothing was found" a *distinguishable* answer rather than a plausible one. The general audit —
-  reading every check against what its helper answers when it finds nothing — is in `BACKLOG.md`.
+  reading every check against what its helper answers when it finds nothing — was done on
+  2026-12-18; see *The empty-answer audit, and the stubs that dropped their arguments* below.
 
 #### CI, which is the whole point
 
@@ -811,6 +812,95 @@ is load-bearing and nothing else would notice it lapsing; the mutation job runs 
 worse than none; and the mutation job exists at all because **a green suite proves nothing
 until the checks have been shown capable of going red**, which is the one thing a passing badge
 hides.
+
+### The empty-answer audit, and the stubs that dropped their arguments (2026-12-18)
+
+Two backlog entries closed together, because they are one defect at two depths: a check that
+passes on the answer its source gives when it found nothing, and a stub that cannot give a wrong
+answer because it never read the question.
+
+**The audit was run, not read.** An instrumented copy of `render-test.php` and `wp-stubs.php`
+counts every call of the three helpers (`lichtbild_render_found()`, `lichtbild_render_album_found()`,
+`lichtbild_album_found()`) and of the stubs that answer `false`, `null`, `''` or `array()` for an
+unknown ID, then replaces one call's answer at a time with the empty answer. Two ways of reading
+the result were needed, and the first alone missed most of what was found:
+
+- **Green under the empty answer, red under a different non-empty one.** That finds a check which
+  reads the value and still accepts nothing. It cannot find an inequality: `$a !== $b` passes on
+  `''` and on any garbage alike, so a control written as "differs from the other render" is
+  invisible to it.
+- **Every assertion that runs between the forced call and the next helper call, and stays green.**
+  That found the inequalities. It is noisy at the end of a section, where the window runs on into
+  unrelated checks, so each hit was read by hand.
+
+Five checks passed on an empty answer. Each now requires the value it reads to be non-empty, or
+in the last case to equal the expected list, and each has a mutation that survived before the fix
+and is killed after it:
+
+| Check | Empty answer it accepted | Mutation |
+|---|---|---|
+| `a migrated site does use the converted record` | `'' !==` the Envira render | `UP1` (B93's edit) |
+| `a migrated site does use the converted album` | the same, for albums | `UP2` (B95's edit) |
+| `an album omits a password-protected gallery` | no title in `''` | `UP3` |
+| `an album omits a gallery that is not public` | no title in `''` | `UP4` |
+| `a gallery the person cannot edit is not stored as a member` | outsider absent from `array()` | `UP5` |
+
+`UP3` and `UP4`, which make the album renderer return `''` as soon as one member is hidden,
+**survived the whole suite**, not only their own check: the control beside them renders the album
+with nothing hidden, so nothing anywhere rendered the album in the state those two checks are
+about. `UP1` and `UP2` are the edits of `B93` and `B95`; those two were always killed by the
+reader check, and the two controls stayed green under both, which is how a mutation can be
+"killed" and still leave a check unearned.
+
+The stub-level half of the run answered each of 23,523 calls of eight stubs empty, one at a time,
+and found nothing further to fix, but it is the weaker instrument and worth knowing why. An empty
+stub answer is not a failure the way an empty helper answer is: `false` from `get_the_terms()` is
+an image with no tags, `false` from `get_post_type()` is a deleted attachment, and `false` from
+`get_post_status()` reads as not public. Each is a consistent state the code handles by design,
+so a check that stays green under it is usually right, and the garbage answer it was compared with
+broke state in ways no production edit could. The hits were read by group: the not-public checks
+under a forced `false` status (correct, `false` is not public), the tag-bar checks under one
+image losing its tags (both sides read the same stub, so they agree), and the tag guard under one
+image read as deleted, which a production edit could only cause for every image at once, and its
+control then goes red. Two of the 23,523 runs were `BROKEN`, and mutation runs of the real harness
+overlapped part of the audit, so a hit hidden by a concurrently mutated file cannot be ruled out;
+rerun it on a quiet tree before relying on it as complete.
+
+**The stubs that ignored arguments, listed mechanically.** Reflection over `wp-stubs.php` lists
+declared parameters no body reads; the tokenizer over `includes/` lists production calls passing
+more arguments than the stub declares, which PHP accepts in silence. What mattered is now recorded
+and asserted; every mutation below survived the whole suite before:
+
+| Argument | Now asserted by | Mutation |
+|---|---|---|
+| `wp_localize_script()`: handle, global name, data (it took none) | `every localized object is read by the script it is attached to` | `ST1`, `ST1A` |
+| `wp_enqueue_*()` source and version, `wp_register_*()` version | `every registered plugin file exists and carries its version` | `ST2`, `ST2A` |
+| `add_action()`/`add_filter()` accepted argument count | `every hook hands its callback the arguments it requires` | `ST3` |
+| `add_meta_box()` callback | both `metaboxes attach to the post type that exists` checks | `ST4`, `ST4A` |
+| `register_taxonomy()` object type | `the tag taxonomy is attached to images` | `ST5` |
+| `wp_safe_redirect()` location | every check expecting `redirect` from `lichtbild_test_submit()` | `ST6` |
+| `get_edit_post_link()` context | `the answer names the gallery so the editor can link to it` (block-create-test) | `FC9` |
+| the text domain of every `__()` family call | `i18n-test.php`, statically over every call | `FI1` |
+
+The localize check found a real defect on its first run: the album editor printed a translated
+`i18n.firstImage` that `album-editor.js` never read. The option it labels is printed by the
+server, so the key was removed. The text domain is checked in `i18n-test.php` rather than in the
+stubs, because the stubs see only the calls the suite happens to run and the tokenizer sees all
+258.
+
+Two modelling choices worth knowing: `get_edit_post_link()` now answers `&amp;` in the default
+`display` context, as core does, so `esc_url()` no longer double-encodes an entity (core
+normalises it); and the asset check captures the front end and each edit screen as separate
+pages, because the two editors enqueue the same stylesheet handle and on one shared registry the
+second one's arguments are ignored exactly as WordPress ignores a second registration.
+
+**Left unread on purpose:** `wp_die()`'s title (cosmetic); `set_transient()`'s expiry (nothing in
+one request can observe it); the context arguments of `apply_filters()` (no consumer here, and
+the stub already counts them); `add_action()`'s priority (recorded, not asserted, no case yet
+where an order matters to a check); `update_meta_cache()`'s arguments (a performance property);
+and `wp_is_post_revision()`, which always answers `false`. Modelling revisions would not make its
+guard testable: a revision's post type is `revision`, so the post-type guard right after it
+refuses the same save.
 
 ### PHP versions: test the one the site runs, not the one the development machine has
 

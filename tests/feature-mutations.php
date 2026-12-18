@@ -82,6 +82,22 @@ $mutations = array(
 		'expect'  => 'a PDF attachment refuses the whole request',
 	),
 	array(
+		'id'      => 'FI1',
+		'file'    => 'includes/class-lichtbild-assets.php',
+		'find'    => "__( 'Close', 'lichtbild-gallery' )",
+		'replace' => "__( 'Close', 'lichtbild' )",
+		'test'    => 'i18n-test.php',
+		'expect'  => 'wrong text domain',
+	),
+	array(
+		'id'      => 'FC9',
+		'file'    => 'includes/class-lichtbild-block.php',
+		'find'    => "get_edit_post_link( \$post_id, 'raw' )",
+		'replace' => 'get_edit_post_link( $post_id )',
+		'test'    => 'block-create-test.php',
+		'expect'  => 'the answer names the gallery so the editor can link to it',
+	),
+	array(
 		'id'      => 'FC2',
 		'file'    => 'includes/class-lichtbild-block.php',
 		'find'    => "\t\tif ( false === \$stored ) {",

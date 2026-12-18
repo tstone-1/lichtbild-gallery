@@ -46,10 +46,11 @@ $context = array( '_x', 'esc_html_x', 'esc_attr_x' );
  * @param array  $plural    Function names taking singular and plural.
  * @param array  $context   Function names taking a string and a context.
  * @param array  $dynamic   Collects `file:line` for calls whose argument is not a literal.
+ * @param array  $domains   Collects the text domain of every call, keyed by `file:line (function)`.
  *
  * @return string[] The literals found, in source order.
  */
-function lichtbild_extract( $path, array $single, array $plural, array $context, array &$dynamic ) {
+function lichtbild_extract( $path, array $single, array $plural, array $context, array &$dynamic, array &$domains = array() ) {
 	$tokens = token_get_all( (string) file_get_contents( $path ) );
 	$found  = array();
 	$names  = array_merge( $single, $plural, $context );
@@ -75,6 +76,8 @@ function lichtbild_extract( $path, array $single, array $plural, array $context,
 			in_array( $tokens[ $back ][0], array( T_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION ), true ) ) {
 			continue;
 		}
+
+		$domains[ basename( $path ) . ':' . $token[2] . ' (' . $token[1] . ')' ] = lichtbild_last_argument( $tokens, $i );
 
 		// How many leading arguments of this call are translatable strings.
 		$contextual = in_array( $token[1], $context, true );
@@ -114,6 +117,52 @@ function lichtbild_extract( $path, array $single, array $plural, array $context,
 	}
 
 	return $found;
+}
+
+/**
+ * Returns the last argument of the call whose name is at `$at`, as source text.
+ *
+ * The text domain is the last argument of every translation function, and the stubs the render
+ * suite runs on ignore it, as do the catalogue checks above, which read only the strings. A call
+ * naming another domain extracts and translates like any other and then renders in English on
+ * the site, because WordPress looks its string up in a catalogue that does not exist.
+ *
+ * @param array $tokens Tokens of the file.
+ * @param int   $at     Index of the function name.
+ *
+ * @return string The last top-level argument, trimmed.
+ */
+function lichtbild_last_argument( array $tokens, $at ) {
+	$depth = 0;
+	$last  = '';
+
+	for ( $j = $at + 1, $count = count( $tokens ); $j < $count; $j++ ) {
+		$text = is_array( $tokens[ $j ] ) ? $tokens[ $j ][1] : $tokens[ $j ];
+
+		if ( in_array( $text, array( '(', '[', '{' ), true ) || ( is_array( $tokens[ $j ] ) && in_array( $tokens[ $j ][0], array( T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ), true ) ) ) {
+			$depth++;
+
+			if ( 1 === $depth ) {
+				continue;
+			}
+		} elseif ( in_array( $text, array( ')', ']', '}' ), true ) ) {
+			$depth--;
+
+			if ( 0 === $depth ) {
+				break;
+			}
+		} elseif ( 1 === $depth && ',' === $text ) {
+			$last = '';
+
+			continue;
+		}
+
+		if ( $depth >= 1 ) {
+			$last .= $text;
+		}
+	}
+
+	return trim( $last );
 }
 
 /**
@@ -248,13 +297,25 @@ $files = array_merge( glob( $root . '/includes/*.php' ), array( $root . '/lichtb
 sort( $files );
 
 $dynamic = array();
+$domains = array();
 $source  = array();
 
 foreach ( $files as $file ) {
-	foreach ( lichtbild_extract( $file, $single, $plural, $context, $dynamic ) as $string ) {
+	foreach ( lichtbild_extract( $file, $single, $plural, $context, $dynamic, $domains ) as $string ) {
 		$source[ $string ] = true;
 	}
 }
+
+// Every call names this plugin's domain, as a literal. Printed as a count first because an
+// extractor that stopped finding calls would otherwise report no wrong domain at all.
+$wrong_domain = array_filter(
+	$domains,
+	static function ( $domain ) {
+		return "'lichtbild-gallery'" !== $domain;
+	}
+);
+
+printf( "text domains read:   %d calls\n", count( $domains ) );
 
 $header = lichtbild_header_strings( $root . '/lichtbild-gallery.php' );
 
@@ -341,6 +402,16 @@ if ( ! empty( $dynamic ) ) {
 
 foreach ( $problems as $problem ) {
 	printf( "  [FAIL] %s\n", $problem );
+	$ok = false;
+}
+
+if ( 0 === count( $domains ) ) {
+	printf( "[FAIL] wrong text domain check read no calls\n" );
+	$ok = false;
+}
+
+foreach ( $wrong_domain as $where => $domain ) {
+	printf( "[FAIL] wrong text domain %s in %s\n", '' === $domain ? '(none)' : $domain, $where );
 	$ok = false;
 }
 

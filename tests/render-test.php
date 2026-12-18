@@ -3161,13 +3161,37 @@ $checks->assert(
 $site->meta_boxes = array();
 $editor->add_meta_boxes();
 
+/**
+ * Names the registered metaboxes whose render callback cannot be called.
+ *
+ * WordPress calls the callback when it draws the screen, so a misspelt method registers fine and
+ * fails only there. The stub ignored the callback until 2026-12-18. Mutations `ST4` and `ST4A`.
+ *
+ * @param array $boxes Registered metaboxes, keyed by ID.
+ *
+ * @return string[] IDs whose callback is not callable.
+ */
+function lichtbild_uncallable_boxes( array $boxes ) {
+	$bad = array();
+
+	foreach ( $boxes as $id => $box ) {
+		if ( ! is_callable( $box['callback'] ?? null ) ) {
+			$bad[] = $id;
+		}
+	}
+
+	return $bad;
+}
+
 $checks->assert(
 	'metaboxes attach to the post type that exists',
 	isset( $site->meta_boxes['lichtbild-images'] )
 		&& Lichtbild_Post_Types::GALLERY === $site->meta_boxes['lichtbild-images']['screen']
 		&& isset( $site->meta_boxes['lichtbild-settings'] )
-		&& isset( $site->meta_boxes['lichtbild-shortcode'] ),
-	'registered: ' . wp_json_encode( $site->meta_boxes )
+		&& isset( $site->meta_boxes['lichtbild-shortcode'] )
+		&& array() === lichtbild_uncallable_boxes( $site->meta_boxes ),
+	'registered: ' . implode( ', ', array_keys( $site->meta_boxes ) )
+		. '; not callable: ' . implode( ', ', lichtbild_uncallable_boxes( $site->meta_boxes ) )
 );
 
 // Ours go in before the date column. Any plugin may remove that column, and the impossibility
@@ -3580,9 +3604,13 @@ if ( $album_edit_id > 0 ) {
 
 		unset( $site->capability_overrides[ 'edit_post:' . $outsider ] );
 
+		// The refused save must keep every other member, not merely lack the outsider: an empty
+		// member list lacks it too, and is what a save that refused the whole album stores.
+		// Mutation `UP5`.
 		$checks->assert(
 			'a gallery the person cannot edit is not stored as a member',
-			in_array( $outsider, $allowed_ids, true ) && ! in_array( $outsider, $refused_ids, true ),
+			in_array( $outsider, $allowed_ids, true )
+				&& array_values( array_diff( $allowed_ids, array( $outsider ) ) ) === $refused_ids,
 			'with the capability the album stored ' . implode( ',', $allowed_ids )
 				. '; without it, ' . implode( ',', $refused_ids )
 		);
@@ -3891,8 +3919,10 @@ if ( $album_edit_id > 0 ) {
 		isset( $site->meta_boxes['lichtbild-album-galleries'] )
 			&& Lichtbild_Post_Types::ALBUM === $site->meta_boxes['lichtbild-album-galleries']['screen']
 			&& isset( $site->meta_boxes['lichtbild-album-settings'] )
-			&& isset( $site->meta_boxes['lichtbild-album-shortcode'] ),
-		'registered: ' . wp_json_encode( $site->meta_boxes )
+			&& isset( $site->meta_boxes['lichtbild-album-shortcode'] )
+			&& array() === lichtbild_uncallable_boxes( $site->meta_boxes ),
+		'registered: ' . implode( ', ', array_keys( $site->meta_boxes ) )
+			. '; not callable: ' . implode( ', ', lichtbild_uncallable_boxes( $site->meta_boxes ) )
 	);
 
 	ob_start();
@@ -4300,9 +4330,11 @@ $authority_owned = lichtbild_render_found(
 	"#{$authority_id} unreadable through the v2 path while owning its data"
 );
 
+// An inequality passes on anything that is not the Envira render, and '' is what
+// `lichtbild_render_found()` answers when the owning reader finds nothing. Mutation `UP1`.
 $checks->assert(
 	'a migrated site does use the converted record',
-	$authority_owned !== $pre_migration[ $authority_id ],
+	'' !== $authority_owned && $authority_owned !== $pre_migration[ $authority_id ],
 	"#{$authority_id} ignored its own converted record while owning its data"
 );
 
@@ -4328,11 +4360,13 @@ if ( null !== $album_authority ) {
 		true
 	);
 
-	// The control, for the same reason as the gallery pair above.
+	// The control, for the same reason as the gallery pair above, and non-empty for the same
+	// reason as its gallery twin. Mutation `UP2`.
+	$owned_album_markup = lichtbild_render_album_found( $checks, $renderer, $owning_album->album( $album_authority ), $owning_album, "album #{$album_authority} unreadable while owning its data" );
+
 	$checks->assert(
 		'a migrated site does use the converted album',
-		lichtbild_render_album_found( $checks, $renderer, $owning_album->album( $album_authority ), $owning_album, "album #{$album_authority} unreadable while owning its data" )
-			!== $pre_migration_albums[ $album_authority ],
+		'' !== $owned_album_markup && $owned_album_markup !== $pre_migration_albums[ $album_authority ],
 		"#{$album_authority} ignored its own converted record while owning its data"
 	);
 }
@@ -5030,7 +5064,11 @@ $site->capabilities   = true;
  * @param array                   $post   POST body.
  * @param string                  $action Which action to submit.
  *
- * @return string Either `die:<code>`, `redirect`, or `completed`.
+ * `redirect` means a redirect back to the settings screen, where the outcome is shown; a redirect
+ * anywhere else is `redirect:<location>`, so every check that expects `redirect` also pins where
+ * it went. Until 2026-12-18 the stub ignored the location. Mutation `ST6`.
+ *
+ * @return string Either `die:<code>`, `redirect`, `redirect:<location>`, or `completed`.
  */
 function lichtbild_test_submit( $screen, $method, $post, $action = Lichtbild_Migration_Screen::ACTION_MIGRATE ) {
 	if ( ! array_key_exists( '_wpnonce', $post ) ) {
@@ -5052,6 +5090,12 @@ function lichtbild_test_submit( $screen, $method, $post, $action = Lichtbild_Mig
 			$screen->handle_migrate();
 		}
 	} catch ( Lichtbild_Test_Halt $halt ) {
+		$site = Lichtbild_Test_Site::$instance;
+
+		if ( 'redirect' === $halt->getMessage() && admin_url( 'options-general.php?page=lichtbild' ) !== $site->redirect_location ) {
+			return 'redirect:' . $site->redirect_location;
+		}
+
 		return $halt->getMessage();
 	} finally {
 		$_REQUEST = array();
@@ -5675,6 +5719,16 @@ $checks->assert(
 	'slugs: ' . wp_json_encode( $site->rewrite_slugs )
 );
 
+// Tags are terms on the images, not on the galleries: the tag bar, the filter and the editor's
+// tag field all read `get_the_terms( <attachment>, ... )`. A taxonomy registered for another
+// object type registers fine and leaves every tag lookup empty. The stub ignored this argument
+// until 2026-12-18. Mutation `ST5`.
+$checks->assert(
+	'the tag taxonomy is attached to images',
+	array( 'attachment' ) === ( $site->taxonomy_objects[ Lichtbild_Post_Types::TAG ] ?? null ),
+	'attached to: ' . wp_json_encode( $site->taxonomy_objects )
+);
+
 unset( $site->options[ Lichtbild_Settings::OPTION_SCHEMA ] );
 
 
@@ -6019,9 +6073,14 @@ if ( $album_id > 0 ) {
 
 		$site->protected = array();
 
+		// Both omission checks also require the album to have rendered at all. An album with a
+		// member is a `lichtbild-album` container even when every member is hidden, so '' is not
+		// a correct answer here; it is the answer a renderer that gave up would produce, and
+		// `strpos()` finds no title in it. Mutations `UP3` and `UP4` survived the whole suite
+		// before this, because the control below renders the album with nothing hidden.
 		$checks->assert(
 			'an album omits a password-protected gallery',
-			false === strpos( $locked_album, $victim_title ),
+			'' !== $locked_album && false === strpos( $locked_album, $victim_title ),
 			'gallery ' . $victim . ' ("' . $victim_title . '") was published on an album page'
 		);
 
@@ -6048,7 +6107,7 @@ if ( $album_id > 0 ) {
 
 		$checks->assert(
 			'an album omits a gallery that is not public',
-			false === strpos( $draft_album, $victim_title ),
+			'' !== $draft_album && false === strpos( $draft_album, $victim_title ),
 			'draft gallery ' . $victim . ' was published on an album page'
 		);
 	}
@@ -6721,6 +6780,192 @@ $checks->assert(
 	'the container constructs and registers its hooks',
 	empty( $absent ) && $container->repository() instanceof Lichtbild_Repository,
 	'hooks never registered: ' . ( empty( $absent ) ? '(none)' : implode( ', ', $absent ) )
+);
+
+// ============================================================================
+// What the stubs record since 2026-12-18.
+//
+// A stub that ignores an argument models a production call that cannot get that argument wrong.
+// These three checks read arguments the stubs used to drop: the argument count a hook hands its
+// callback, the global a localized object is printed under, and the path and version of every
+// file the plugin registers. Each fails silently on a real site.
+// ============================================================================
+
+// Every hook `boot()` registered, with the number of arguments WordPress will hand its callback.
+// A callback that requires more than that is a fatal error when the hook fires, and only then.
+// The control is the second count: without a callback that needs two arguments, the check would
+// pass on a stub that recorded no count at all. Mutation `ST3`.
+$hook_population = 0;
+$hook_multi      = 0;
+$hook_short      = array();
+
+foreach ( $GLOBALS['lichtbild_test_hooks'] as $entry ) {
+	$callback = $entry['callback'];
+
+	if ( is_array( $callback ) && is_callable( $callback ) ) {
+		$reflected = new ReflectionMethod( $callback[0], $callback[1] );
+	} elseif ( $callback instanceof Closure || ( is_string( $callback ) && function_exists( $callback ) ) ) {
+		$reflected = new ReflectionFunction( $callback );
+	} else {
+		$hook_short[] = $entry['hook'] . ' (not callable)';
+		continue;
+	}
+
+	$hook_population++;
+	$required = $reflected->getNumberOfRequiredParameters();
+
+	if ( $required > 1 ) {
+		$hook_multi++;
+	}
+
+	if ( $required > $entry['accepted_args'] ) {
+		$hook_short[] = sprintf( '%s hands %d, %s requires %d', $entry['hook'], $entry['accepted_args'], $reflected->getName(), $required );
+	}
+}
+
+$checks->assert(
+	'every hook hands its callback the arguments it requires',
+	$hook_population > 0 && $hook_multi > 0 && empty( $hook_short ),
+	sprintf( '%d hooks, %d needing two or more arguments; short: %s', $hook_population, $hook_multi, empty( $hook_short ) ? '(none)' : implode( '; ', $hook_short ) )
+);
+
+// The front end and both edit screens, each as a page of its own with every file it registers or
+// enqueues recorded. Separately, because the two editors enqueue the same stylesheet handle, and
+// on one shared registry the second one's arguments would be ignored exactly as WordPress
+// ignores a handle registered twice.
+$stub_schema                                     = $site->options[ Lichtbild_Settings::OPTION_SCHEMA ] ?? null;
+$site->options[ Lichtbild_Settings::OPTION_SCHEMA ] = Lichtbild_Settings::SCHEMA_MIGRATED;
+
+$asset_pages = array();
+
+foreach (
+	array(
+		'front end'   => array( null, function () {
+			( new Lichtbild_Test_Assets( new Lichtbild_Settings() ) )->register_assets();
+		} ),
+		'gallery edit' => array( Lichtbild_Post_Types::GALLERY, array( $editor, 'enqueue' ) ),
+		'album edit'   => array( Lichtbild_Post_Types::ALBUM, array( $album_editor, 'enqueue' ) ),
+	) as $page => list( $screen_type, $load )
+) {
+	$GLOBALS['lichtbild_test_localized']  = array();
+	$GLOBALS['lichtbild_test_registered'] = array(
+		'style'  => array(),
+		'script' => array(),
+	);
+	$site->current_screen = null === $screen_type ? null : (object) array( 'post_type' => $screen_type );
+
+	call_user_func( $load, 'post.php' );
+
+	$asset_pages[ $page ] = array(
+		'registered' => $GLOBALS['lichtbild_test_registered'],
+		'localized'  => $GLOBALS['lichtbild_test_localized'],
+	);
+}
+
+$site->current_screen                = null;
+$GLOBALS['lichtbild_test_enqueued']  = array();
+
+if ( null === $stub_schema ) {
+	unset( $site->options[ Lichtbild_Settings::OPTION_SCHEMA ] );
+} else {
+	$site->options[ Lichtbild_Settings::OPTION_SCHEMA ] = $stub_schema;
+}
+
+/**
+ * Maps a plugin asset URL to its file, or returns null for a URL outside the plugin.
+ *
+ * @param string $src Registered source URL.
+ *
+ * @return string|null Path below the plugin directory.
+ */
+function lichtbild_asset_path( $src ) {
+	if ( 0 !== strpos( (string) $src, LICHTBILD_URL ) ) {
+		return null;
+	}
+
+	return LICHTBILD_DIR . substr( (string) $src, strlen( LICHTBILD_URL ) );
+}
+
+// A localized object is read by name from the script it is attached to, and WordPress prints it
+// only when that handle is registered. So: the handle is a registered script of this plugin, its
+// file names the global, and it names every top-level key the object carries. The control is the
+// handle set, so that an edit screen which stopped enqueueing anything cannot pass by having
+// nothing to check. The stub took no arguments until 2026-12-18. Mutations `ST1` and `ST1A`.
+$localized_bad     = array();
+$localized_handles = array();
+
+foreach ( $asset_pages as $page => $recorded ) {
+	foreach ( $recorded['localized'] as $entry ) {
+		$localized_handles[] = $entry['handle'];
+		$script              = $recorded['registered']['script'][ $entry['handle'] ] ?? null;
+		$path                = null === $script ? null : lichtbild_asset_path( $script['src'] );
+		$source              = null !== $path && is_readable( $path ) ? (string) file_get_contents( $path ) : '';
+
+		if ( '' === $source ) {
+			$localized_bad[] = $entry['name'] . ' is attached to "' . $entry['handle'] . '", which is no registered script of this plugin';
+			continue;
+		}
+
+		if ( ! preg_match( '/\b' . preg_quote( $entry['name'], '/' ) . '\b/', $source ) ) {
+			$localized_bad[] = basename( $path ) . ' never reads ' . $entry['name'];
+		}
+
+		foreach ( array_keys( (array) $entry['data'] ) as $key ) {
+			if ( ! preg_match( '/\b' . preg_quote( (string) $key, '/' ) . '\b/', $source ) ) {
+				$localized_bad[] = basename( $path ) . ' never reads ' . $entry['name'] . '.' . $key;
+			}
+		}
+	}
+}
+
+sort( $localized_handles );
+
+$checks->assert(
+	'every localized object is read by the script it is attached to',
+	array( 'lichtbild', 'lichtbild-album-editor', 'lichtbild-editor' ) === $localized_handles && empty( $localized_bad ),
+	'attached to: ' . implode( ', ', $localized_handles ) . '; ' . ( empty( $localized_bad ) ? '(no other problem)' : implode( '; ', $localized_bad ) )
+);
+
+// Every file the plugin registers exists, and its URL carries the plugin version, because that
+// version is what makes a browser fetch the new file after an update. A vendored file carries its
+// own upstream version instead. The editors enqueue their files directly, so this reads the
+// arguments `wp_enqueue_*()` used to drop as well. The control is the count of editor files.
+// Mutations `ST2` and `ST2A`.
+$asset_bad    = array();
+$asset_count  = 0;
+$editor_files = 0;
+
+foreach ( $asset_pages as $page => $recorded ) {
+	foreach ( $recorded['registered'] as $kind => $handles ) {
+		foreach ( $handles as $handle => $asset ) {
+			$path = lichtbild_asset_path( $asset['src'] );
+
+			if ( null === $path ) {
+				continue;
+			}
+
+			$asset_count++;
+			$vendored = 0 === strpos( substr( $path, strlen( LICHTBILD_DIR ) ), 'assets/vendor/' );
+
+			if ( false !== strpos( $handle, 'editor' ) ) {
+				$editor_files++;
+			}
+
+			if ( ! is_file( $path ) ) {
+				$asset_bad[] = "{$page}, {$kind} {$handle}: no file at " . substr( $path, strlen( LICHTBILD_DIR ) );
+			}
+
+			if ( $vendored ? ( ! is_string( $asset['ver'] ) || '' === $asset['ver'] ) : LICHTBILD_VERSION !== $asset['ver'] ) {
+				$asset_bad[] = "{$page}, {$kind} {$handle}: version " . var_export( $asset['ver'], true );
+			}
+		}
+	}
+}
+
+$checks->assert(
+	'every registered plugin file exists and carries its version',
+	$editor_files >= 3 && empty( $asset_bad ),
+	sprintf( '%d files, %d of them the editors\'; ', $asset_count, $editor_files ) . ( empty( $asset_bad ) ? '(no other problem)' : implode( '; ', $asset_bad ) )
 );
 
 $GLOBALS['lichtbild_test_hooks']      = array();

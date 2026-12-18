@@ -402,6 +402,8 @@ check(
 	'the answer names the gallery so the editor can link to it',
 	isset( $made['payload']['data']['editUrl'], $made['payload']['data']['images'] )
 		&& false !== strpos( (string) $made['payload']['data']['editUrl'], 'post=' . $id )
+		// Raw, because the block editor navigates to it from JavaScript. Mutation `FC9`.
+		&& false === strpos( (string) $made['payload']['data']['editUrl'], '&amp;' )
 		&& 2 === $made['payload']['data']['images'],
 	'editUrl: ' . ( isset( $made['payload']['data']['editUrl'] ) ? $made['payload']['data']['editUrl'] : '(none)' )
 );

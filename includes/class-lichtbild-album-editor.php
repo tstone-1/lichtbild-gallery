@@ -732,14 +732,15 @@ class Lichtbild_Album_Editor extends Lichtbild_Metabox_Editor {
 			true
 		);
 
+		// The cover chooser's "First image in the gallery" option is printed on the server, by
+		// `render_cover_options()` and the new-row template, and the script only appends the
+		// covers it fetches after it, so the script needs the nonce and nothing else. A
+		// translated copy of that label sat here unread from 26.8.19 to 26.12.0.
 		wp_localize_script(
 			'lichtbild-album-editor',
 			'LichtbildAlbumEditor',
 			array(
 				'nonce' => wp_create_nonce( self::COVERS_NONCE_ACTION ),
-				'i18n'  => array(
-					'firstImage' => __( 'First image in the gallery', 'lichtbild-gallery' ),
-				),
 			)
 		);
 	}

@@ -54,6 +54,7 @@ $metabox      = 'includes/class-lichtbild-metabox-editor.php';
 $screen       = 'includes/class-lichtbild-migration-screen.php';
 $block        = 'includes/class-lichtbild-block.php';
 $settings_php = 'includes/class-lichtbild-settings.php';
+$post_types   = 'includes/class-lichtbild-post-types.php';
 
 /**
  * The mutations, each with the check it is predicted to kill.
@@ -2267,6 +2268,127 @@ $mutations = array(
 		'replace' => "\t\t\t\t\$survey['unreadable']++;",
 		'expect'  => 'a gallery with its own record is not counted as unreadable',
 		'why'     => 'a gallery created in Lichtbild is announced as one that will render empty',
+	),
+
+	// The empty-answer audit (2026-12-18). Each check below passed when the value it reads came
+	// back as the empty answer: '' from a render, an empty member list from a save. The first
+	// two reuse the edits of B93 and B95 because those already produced that state and the
+	// controls stayed green under both; the later three make the production path answer empty
+	// in exactly the case the check is about.
+	array(
+		'id'      => 'UP1',
+		'file'    => $repository,
+		'find'    => "\t\t\treturn \$this->build_from_own( \$post_id, \$own );",
+		'replace' => "\t\t\treturn null;",
+		'expect'  => 'a migrated site does use the converted record',
+		'why'     => 'an owning reader that renders nothing differs from the Envira render too',
+	),
+	array(
+		'id'      => 'UP2',
+		'file'    => $repository,
+		'find'    => "\t\t\treturn new Lichtbild_Album( \$post_id, \$own['settings'], self::clean_album_items( \$items ) );",
+		'replace' => "\t\t\treturn null;",
+		'expect'  => 'a migrated site does use the converted album',
+		'why'     => 'the album twin of UP1',
+	),
+	array(
+		'id'      => 'UP3',
+		'file'    => $renderer,
+		'find'    => "\t\t\tif ( ! \$repository->is_viewable( \$gallery_id ) ) {\n\t\t\t\tcontinue;",
+		'replace' => "\t\t\tif ( ! \$repository->is_viewable( \$gallery_id ) ) {\n\t\t\t\treturn '';",
+		'expect'  => 'an album omits a password-protected gallery',
+		'why'     => 'an album page that renders nothing omits the protected gallery as well',
+	),
+	array(
+		'id'      => 'UP4',
+		'file'    => $renderer,
+		'find'    => "\t\t\tif ( ! \$repository->is_viewable( \$gallery_id ) ) {\n\t\t\t\tcontinue;",
+		'replace' => "\t\t\tif ( ! \$repository->is_viewable( \$gallery_id ) ) {\n\t\t\t\treturn '';",
+		'expect'  => 'an album omits a gallery that is not public',
+		'why'     => 'the draft leg of UP3, asserted by its own check',
+	),
+	array(
+		'id'      => 'UP5',
+		'file'    => $album_editor,
+		'find'    => "\t\t\t\t\t\$items[] = \$held[ \$key ];\n\t\t\t\t}\n\n\t\t\t\tcontinue;",
+		'replace' => "\t\t\t\t\t\$items[] = \$held[ \$key ];\n\t\t\t\t}\n\n\t\t\t\treturn array();",
+		'expect'  => 'a gallery the person cannot edit is not stored as a member',
+		'why'     => 'refusing one member emptied the album, and an empty album holds no outsider either',
+	),
+
+	// Arguments the stubs used to drop (2026-12-18). Each edit is one a real site fails on silently,
+	// and each survived the whole suite while the stub ignored the argument it changes.
+	array(
+		'id'      => 'ST1',
+		'file'    => $assets,
+		'find'    => "\t\t\t'LichtbildSettings',",
+		'replace' => "\t\t\t'LichtbildConfig',",
+		'expect'  => 'every localized object is read by the script it is attached to',
+		'why'     => 'the lightbox reads window.LichtbildSettings and would find nothing: no nonce, no labels',
+	),
+	array(
+		'id'      => 'ST1A',
+		'file'    => $album_editor,
+		'find'    => "\t\twp_localize_script(\n\t\t\t'lichtbild-album-editor',",
+		'replace' => "\t\twp_localize_script(\n\t\t\t'lichtbild-album',",
+		'expect'  => 'every localized object is read by the script it is attached to',
+		'why'     => 'WordPress prints nothing for an unregistered handle, so the cover chooser has no nonce',
+	),
+	array(
+		'id'      => 'ST2',
+		'file'    => $editor,
+		'find'    => "LICHTBILD_URL . 'assets/js/editor.js',",
+		'replace' => "LICHTBILD_URL . 'assets/js/gallery-editor.js',",
+		'expect'  => 'every registered plugin file exists and carries its version',
+		'why'     => 'the gallery editor script is a 404 and the edit screen does nothing',
+	),
+	array(
+		'id'      => 'ST2A',
+		'file'    => $album_editor,
+		'find'    => "\t\t\tLICHTBILD_URL . 'assets/css/editor.css',\n\t\t\tarray(),\n\t\t\tLICHTBILD_VERSION",
+		'replace' => "\t\t\tLICHTBILD_URL . 'assets/css/editor.css',\n\t\t\tarray(),\n\t\t\tfalse",
+		'expect'  => 'every registered plugin file exists and carries its version',
+		'why'     => 'the URL carries the WordPress version, so browsers keep the stylesheet of the last release',
+	),
+	array(
+		'id'      => 'ST3',
+		'file'    => $editor,
+		'find'    => "array( \$this, 'attachment_tags' ), 10, 2 );",
+		'replace' => "array( \$this, 'attachment_tags' ) );",
+		'expect'  => 'every hook hands its callback the arguments it requires',
+		'why'     => 'attachment_tags() requires two arguments and is handed one: a fatal in the media library',
+	),
+	array(
+		'id'      => 'ST4',
+		'file'    => $editor,
+		'find'    => "array( \$this, 'render_images_box' ),",
+		'replace' => "array( \$this, 'render_image_box' ),",
+		'expect'  => 'metaboxes attach to the post type that exists',
+		'why'     => 'a misspelt callback registers fine and is a fatal when the edit screen draws it',
+	),
+	array(
+		'id'      => 'ST4A',
+		'file'    => $album_editor,
+		'find'    => "array( \$this, 'render_galleries_box' ),",
+		'replace' => "array( \$this, 'render_gallery_box' ),",
+		'expect'  => 'album metaboxes attach to the post type that exists',
+		'why'     => 'the album twin of ST4',
+	),
+	array(
+		'id'      => 'ST5',
+		'file'    => $post_types,
+		'find'    => "\t\t\t'attachment',\n\t\t\t\$this->tag_args()",
+		'replace' => "\t\t\t'post',\n\t\t\t\$this->tag_args()",
+		'expect'  => 'the tag taxonomy is attached to images',
+		'why'     => 'the taxonomy registers and every image tag lookup comes back empty',
+	),
+	array(
+		'id'      => 'ST6',
+		'file'    => $screen,
+		'find'    => "wp_safe_redirect( admin_url( 'options-general.php?page=lichtbild' ) );",
+		'replace' => "wp_safe_redirect( admin_url( 'options-general.php' ) );",
+		'expect'  => 'the migrate action requires the confirmation',
+		'why'     => 'the migration outcome is stored for a screen the person is never sent back to',
 	),
 
 );

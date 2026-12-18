@@ -39,30 +39,6 @@ deleted rather than left to rot.
   population falls by more than half while still passing", which is a heuristic and wants a real
   example before being encoded. Do not encode one without a case that would have caught something.
 
-- **The unearned-pass class is closed for the checks that had it, but nothing stops the next
-  one.** Both instances found so far — the cover pair and the three round trips — were a check
-  comparing against a value the failure path also produces (`0`, `''`). Each was closed
-  individually and each needed a mutation to find, because a check that passes for the wrong
-  reason is invisible in a green run.
-
-  What would generalise is an audit rather than another fix: for each check, ask what the
-  helper it reads from returns when it finds nothing, and whether the assertion can tell that
-  from a pass. `lichtbild_render_found()` answers `''`, `lichtbild_album_found()` answers an empty
-  album, and the stubs answer `false` for an unknown ID — three known sources of a
-  plausible-looking wrong answer. Doing that sweep properly means reading every check against
-  those three, which is a session's work and worth more than it sounds.
-
-- **A stub that ignores an argument is the same defect one layer down, and one was found by
-  accident.** `get_posts()` ignored `post_status` entirely until 26.8.14, so a picker asking for
-  published galleries only — every draft silently missing — was unconstructible, and mutation
-  `BK6` SURVIVED against a stub with no opinion about it. It was found because a *new* mutation
-  went unexpectedly green, not by anyone auditing the stubs.
-
-  The generalisation is cheap to state and real work to do: for each stub, list the arguments it
-  accepts and does not read, because each one is a property of the production call that cannot
-  be got wrong. `wp_localize_script()` is still a no-op taking three, and `wp_register_style()`
-  was one until this release.
-
 ## Code
 
 - **`Lichtbild_Settings::render_page()` calls into `Lichtbild_Post_Types` while `Lichtbild_Post_Types`
