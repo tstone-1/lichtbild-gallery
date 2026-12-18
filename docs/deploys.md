@@ -1212,11 +1212,23 @@ actually running in production. 52/2/58 moved, 111 of 111 URLs identical.
 #### The setting that does not travel with a rename
 
 `lichtbild_standalone` is unset the moment the name changes, and `standalone()` then falls back to
-`envira_gallery_standalone_enabled` — an Envira leftover that `BACKLOG.md` already lists for
-deletion. So gallery permalinks were one unrelated tidy-up away from rendering nothing, with no
+`envira_gallery_standalone_enabled` — an Envira leftover that a site tidy-up would
+delete. So gallery permalinks were one unrelated tidy-up away from rendering nothing, with no
 error anywhere. Found by reading the fallback rather than by any check, and the general form is
 worth keeping: **a rename orphans every option keyed on the old name, and a fallback chain hides
 that until the thing it falls back to is removed.**
+
+**On a site with an Envira history, `Lichtbild_Settings::standalone()` falls back to
+Envira's `envira_gallery_standalone_enabled` option when `lichtbild_standalone` is unset.** So a
+tidy-up that deletes Envira's leftover options from such a site, without Lichtbild's own option
+being set, turns every gallery permalink into an empty page with no error anywhere. The dependency
+is invisible from the options table, which is exactly why it is written down rather than left to
+be rediscovered.
+
+Since 26.8.21 that fallback is consulted **only** where it means something: a site with no Envira
+history returns `true` outright, because there is neither an option to inherit nor a migration to
+have copied one, and inheriting Envira's "off" default gave a brand-new gallery a permalink with
+no photographs on it.
 
 #### Cleanup
 

@@ -9,14 +9,6 @@ deleted rather than left to rot.
 
 ## Test harness
 
-Five entries here were closed in 26.8.9 — the undeclared conditional checks, the unguarded nulls,
-`image has src`, the unnamed collateral and the three unasserted screen branches. The one that
-had been promoted above them, the uncommittable fixture, was closed in 26.8.10 by
-`tests/make-fixture.php` and the CI it made possible. What they cost and what generalises is in
-`AGENTS.md`; what remains is below. 26.8.10 opened two findings of its own and closed both in
-the same release — the four per-item checks that assumed every item has a live attachment, and
-the diagnostic cascade that inflated a dozen red sets.
-
 - **`markup parses` is pinned by no mutation, and it may not be pinnable.** It resisted every
   single-edit mutation under DOMDocument's tolerant HTML parser. Reported rather than contrived,
   which is the right answer — but it is worth one more attempt with a mutation that emits an
@@ -71,19 +63,6 @@ the diagnostic cascade that inflated a dozen red sets.
   be got wrong. `wp_localize_script()` is still a no-op taking three, and `wp_register_style()`
   was one until this release.
 
-## The block editor
-
-- **Closed 26.8.21: both blocks were used in a browser, on a fresh install.** Inserter offers
-  both, the picker lists the gallery, the preview renders it server-side, and clicking the
-  preview *does* select the block --- `pointer-events: none` makes the element transparent to the
-  click, which lands on the `useBlockProps()` wrapper above it, exactly as this entry predicted
-  from how the property is specified. Prediction and observation agreed, which is worth recording
-  precisely because it means the reasoning was sound rather than lucky.
-
-  CI now runs the shortcode converter for both block types in the WordPress editor and
-  renders the gallery block alongside a shortcode. The inserter, picker and preview
-  selection above still rely on manual verification.
-
 ## Code
 
 - **`Lichtbild_Settings::render_page()` calls into `Lichtbild_Post_Types` while `Lichtbild_Post_Types`
@@ -93,31 +72,3 @@ the diagnostic cascade that inflated a dozen red sets.
 - **`render_result()` assumes every element of `$errors` is a string.** A non-string would warn
   in `esc_html()`, exactly as it would have in the `implode()` this replaced. Pre-existing rather
   than introduced, and only reachable from code we control.
-
-## Live site
-
-**Closed 2026-08-14, and the answer was better than the task.** This section opened with "move the
-sixteen galleries' custom CSS into the Customizer before 26.8.22 reaches the site". `tools/export-custom-css.py`
-ran against the live database — its first real run, the SQL and unserialise paths having been
-unexercised — and exited clean: Envira's copy and Lichtbild's agreed everywhere, so nothing was
-lost when the feature went. Reading the 145 lines it produced is what mattered: **every
-declaration in all twenty blocks is commented out**, and 16 of the 20 target `#lichtbild-2423`
-whichever gallery holds them. The browser parsed an empty rule; the removal changed no pixel;
-there is nothing to paste. Full account in [`docs/deploys.md`](docs/deploys.md).
-
-**The inventory of what a particular site still has lying around moved to `AGENTS.local.md`,
-which is gitignored** — it is a list of one deployment's leftover rows, terms and cron events,
-and it says nothing about the plugin. Nothing here depends on it.
-
-One item in it generalises and stays, because it is a fact about Lichtbild's own code rather than
-about any site: **on a site with an Envira history, `Lichtbild_Settings::standalone()` falls back to
-Envira's `envira_gallery_standalone_enabled` option when `lichtbild_standalone` is unset.** So a
-tidy-up that deletes Envira's leftover options from such a site, without Lichtbild's own option
-being set, turns every gallery permalink into an empty page with no error anywhere. The dependency
-is invisible from the options table, which is exactly why it is written down rather than left to
-be rediscovered.
-
-Since 26.8.21 that fallback is consulted **only** where it means something: a site with no Envira
-history returns `true` outright, because there is neither an option to inherit nor a migration to
-have copied one, and inheriting Envira's "off" default gave a brand-new gallery a permalink with
-no photographs on it.

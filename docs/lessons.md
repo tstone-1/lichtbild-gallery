@@ -1236,6 +1236,17 @@ bootstrap, and **zero PHP diagnostics**. The payload's `chooseGallery` came back
 `Galerie auswählen`, which is the catalogue reaching the block editor rather than an assumption
 that it would.
 
+**Closed 26.8.21: both blocks were used in a browser, on a fresh install.** Inserter offers
+both, the picker lists the gallery, the preview renders it server-side, and clicking the
+preview *does* select the block --- `pointer-events: none` makes the element transparent to the
+click, which lands on the `useBlockProps()` wrapper above it, exactly as this entry predicted
+from how the property is specified. Prediction and observation agreed, which is worth recording
+precisely because it means the reasoning was sound rather than lucky.
+
+CI now runs the shortcode converter for both block types in the WordPress editor and
+renders the gallery block alongside a shortcode. The inserter, picker and preview
+selection above still rely on manual verification.
+
 ## The migration, run on the live site 2026-08-07
 
 `timo-stein.com` now runs on Lichtbild's own storage. 53 galleries, 3 albums and 58 image tags
