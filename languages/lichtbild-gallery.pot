@@ -1095,3 +1095,7 @@ msgstr ""
 msgctxt "block keyword"
 msgid "photos"
 msgstr ""
+
+#: includes/class-lichtbild-migration-screen.php
+msgid "Message unavailable."
+msgstr ""

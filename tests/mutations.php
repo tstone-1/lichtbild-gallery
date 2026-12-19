@@ -907,6 +907,22 @@ $mutations = array(
 	),
 	// The screen is the only place a migration's outcome reaches the person who ran it.
 	array(
+		'id'      => 'MS_ERRORS',
+		'file'    => $screen,
+		'find'    => "\$this->notice_messages( \$result['errors'] )",
+		'replace' => "\$result['errors']",
+		'expect'  => 'malformed migration messages retain their notice',
+		'why'     => 'a stored message can be unusable without changing the outcome of the action',
+	),
+	array(
+		'id'      => 'MS_WARNINGS',
+		'file'    => $screen,
+		'find'    => "\$this->notice_messages( \$result['warnings'] )",
+		'replace' => "\$result['warnings']",
+		'expect'  => 'malformed migration messages retain their notice',
+		'why'     => 'a stored message can be unusable without changing the outcome of the action',
+	),
+	array(
 		'id'      => 'MS1',
 		'file'    => $screen,
 		'find'    => "\t\t\tif ( 1 === count( \$errors ) ) {\n\t\t\t\techo '<p>' . esc_html( reset( \$errors ) ) . '</p>';\n\t\t\t} else {",
@@ -1768,6 +1784,14 @@ $mutations = array(
 	),
 	// The three below pin checks that replaced, or were found by, the vanished-check verdict.
 	// Count dropped figures independently of GRID_SRC, which checks the output attribute.
+	array(
+		'id'      => 'GRID_END',
+		'file'    => $renderer,
+		'find'    => "\$out .= '</figure>';",
+		'replace' => '// Missing closing tag.',
+		'expect'  => 'gallery figures are direct grid children',
+		'why'     => 'a nested figure is no longer a grid item even though the figure count still matches',
+	),
 	array(
 		'id'      => 'B90',
 		'file'    => $renderer,

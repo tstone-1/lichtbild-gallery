@@ -1323,3 +1323,7 @@ msgstr "Die Liste der Galerien oder Alben konnte nicht gelesen werden. Es wurde 
 #, php-format
 msgid "The gallery was saved, but tags could not be saved for image %d. Check the image tags and try again."
 msgstr "Die Galerie wurde gespeichert, aber die Schlagwörter für Bild %d konnten nicht gespeichert werden. Prüfe die Schlagwörter und versuche es erneut."
+
+#: includes/class-lichtbild-migration-screen.php
+msgid "Message unavailable."
+msgstr "Meldung nicht verfügbar."

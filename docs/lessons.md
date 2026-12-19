@@ -345,10 +345,11 @@ time.
 
 It was a count first, which is the weaker instrument and worth knowing why: a mutation that
 removed one check and added another nets to zero, and the count would call that unchanged. Sets
-cost four lines. That said, **nothing here has yet proved the set comparison capable of catching
-that case, because nothing can** — check names are string literals in `render-test.php` and
-mutations only edit `includes/`, so no mutation can rename a check. The one-directional case
-*is* proved: deleting an `expect()` entry turns `B25` red with the name printed.
+cost four lines. Production mutations alone could not prove this case, since the names are
+literals in the test. `php tests/mutation-report-test.php` temporarily renames the failing
+`item has a link` row for B25 in the report formatter. Both runs must report the same nonzero
+total, and the harness must fail with `VANISHED` and print both names. Deleting an `expect()`
+entry still proves the one-directional case.
 
 Three things worth carrying past this suite:
 
@@ -415,7 +416,7 @@ worse than none — `SURVIVED` reads as a gap in the *tests* rather than in the 
   colliding with an existing id while writing a new mutation, i.e. the failure came first.
 
 - **A mutation that makes checks go AWAY rather than RED is `VANISHED`, never `KILLED`.** See
-  the section above; the count is compared against baseline and the missing names are printed.
+  the section above; the harness compares name sets and prints missing and added names.
 
 ```sh
 php tests/mutations.php --names B25   # the full red set, not `(+N more)`
@@ -438,15 +439,17 @@ red, then set-differencing that against the checks the suite reports.** Matching
 mutations turn several checks red — the collateral is real coverage and the names never say so.
 Anything claiming to measure this has to run the mutations.
 
-The four still pinned by nothing are listed here because *why* is the whole content, and three of
+The four unpinned at that measurement are listed here because *why* is the whole content, and three of
 them are properties of the checks rather than gaps to fill: `orphan item is still active` is the
 control for `pending items are excluded`, and the only edit that kills it empties every gallery;
 `a shortcode naming nothing renders nothing` asserts emptiness, which is every other check's
 failure mode, so only a shortcode that *invented* a gallery would kill it — and `a block naming
 nothing renders nothing` is its twin, added in 26.8.14, unpinnable for the identical reason. The
-fourth, `markup parses`, resisted every single-edit mutation under DOMDocument's tolerant HTML
-parser — reported rather than contrived, which is the right answer when a mutation cannot be
-built honestly. (`image has src` was another, and it was deleted rather than pinned; see above.)
+fourth, `markup parses`, looked only for fatal libxml errors. Removing the closing
+`</figure>` left every figure present and produced zero fatal errors on all nine nonempty
+synthetic galleries. The first gallery had ten figures, nine nested inside others. The
+replacement checks that each item figure is a direct child of the gallery grid. `GRID_END`
+removes that closing tag and fails the new check.
 
 **A fatal pre-empts the check that should have failed, and that hid a whole class of mutation.**
 `render-test.php` called `$renderer->gallery( ...->gallery( $id ), 1 )` and indexed

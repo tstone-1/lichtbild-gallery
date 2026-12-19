@@ -262,6 +262,23 @@ class Lichtbild_Migration_Screen {
 	}
 
 	/**
+	 * Preserve every entry in a stored notice, even when its text cannot be shown.
+	 * Dropping the last error would turn a failed migration into a success.
+	 *
+	 * @param array $messages Stored errors or warnings.
+	 * @return string[] Messages to escape at output.
+	 */
+	private function notice_messages( array $messages ) {
+		foreach ( $messages as $key => $message ) {
+			if ( ! is_string( $message ) ) {
+				$messages[ $key ] = __( 'Message unavailable.', 'lichtbild-gallery' );
+			}
+		}
+
+		return $messages;
+	}
+
+	/**
 	 * Renders the outcome of a completed action.
 	 *
 	 * @param array|null $result Stored outcome, or null.
@@ -273,7 +290,7 @@ class Lichtbild_Migration_Screen {
 			return;
 		}
 
-		$errors = isset( $result['errors'] ) && is_array( $result['errors'] ) ? $result['errors'] : array();
+		$errors = isset( $result['errors'] ) && is_array( $result['errors'] ) ? $this->notice_messages( $result['errors'] ) : array();
 
 		if ( ! empty( $errors ) ) {
 			echo '<div class="notice notice-error">';
@@ -344,7 +361,7 @@ class Lichtbild_Migration_Screen {
 		// success message is what made an auxiliary write failure silent -- the site owner was
 		// told the migration worked and never told that their permalink setting or their Yoast
 		// titles had not come across.
-		$warnings = isset( $result['warnings'] ) && is_array( $result['warnings'] ) ? $result['warnings'] : array();
+		$warnings = isset( $result['warnings'] ) && is_array( $result['warnings'] ) ? $this->notice_messages( $result['warnings'] ) : array();
 
 		if ( empty( $warnings ) ) {
 			return;

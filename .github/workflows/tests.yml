@@ -194,6 +194,9 @@ jobs:
       - name: Build the synthetic fixture
         run: php tests/make-fixture.php
 
+      - name: Check that replacing one check at equal counts fails the mutation run
+        run: php tests/mutation-report-test.php
+
       - name: Run every mutation
         # Each entry names the one edit it makes and, in advance, the check it expects to kill.
         # A non-zero exit means a mutation SURVIVED, was MISSED by the check that claimed it,

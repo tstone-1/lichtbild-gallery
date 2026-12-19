@@ -501,19 +501,19 @@ foreach ( array_keys( $site->galleries ) as $gallery_id ) {
 	libxml_use_internal_errors( true );
 	libxml_clear_errors();
 	$dom->loadHTML( '<?xml encoding="UTF-8"><div>' . $html . '</div>', LIBXML_NOWARNING | LIBXML_NOERROR );
-	$parse_errors = array_filter(
-		libxml_get_errors(),
-		static function ( $error ) {
-			return LIBXML_ERR_FATAL === $error->level;
-		}
-	);
 	libxml_clear_errors();
-
-	$checks->assert( 'markup parses', empty( $parse_errors ), $label );
 
 	$xpath = new DOMXPath( $dom );
 
 	// --- item count ------------------------------------------------------------
+
+	// loadHTML() silently nests successive figures when the renderer omits </figure>.
+	// The separate count below catches absent figures, even if none remain to check here.
+	$checks->assert(
+		'gallery figures are direct grid children',
+		0 === $xpath->query( '//figure[contains(@class,"lichtbild-item")][not(parent::div[@data-lichtbild-id])]' )->length,
+		$label
+	);
 
 	$figures  = $xpath->query( '//figure[contains(@class,"lichtbild-item")]' );
 	$expected = count( $gallery->page_items( 1 ) );
@@ -5244,6 +5244,30 @@ $checks->assert(
 	false !== strpos( $one_error, '<p>Renaming the only thing failed.</p>' )
 		&& false === strpos( $one_error, '<li>' ),
 	'notice was: ' . $one_error
+);
+
+// A malformed transient must still report failure, even if it has no usable message.
+$bad_error = lichtbild_test_notice(
+	$screen,
+	array( 'action' => 'migrate', 'errors' => array( array() ) ),
+	'notice notice-error'
+);
+$bad_warning = lichtbild_test_notice(
+	$screen,
+	array(
+		'action'    => 'rollback',
+		'galleries' => 1,
+		'albums'    => 0,
+		'terms'     => 0,
+		'warnings'  => array( 'Keep <this> detail.', null ),
+	),
+	'notice notice-warning'
+);
+$checks->assert(
+	'malformed migration messages retain their notice',
+	'<p>Message unavailable.</p>' === $bad_error
+		&& '<ul class="ul-disc"><li>Keep &lt;this&gt; detail.</li><li>Message unavailable.</li></ul>' === $bad_warning,
+	$bad_error . ' / ' . $bad_warning
 );
 
 // The six numbers `migrate()` returns, each distinct so no fragment can match another's digits,
